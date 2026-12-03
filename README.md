@@ -1,97 +1,62 @@
-# Silvra (银映)
+# 银映 Silvra
 
-Phone app for Android 9.0+ (minSdk 28). Package `xyz.sam1112220.silvra`. No account, no login, no feature
-toggles: everything works after installing. Latest APK: [Releases](https://github.com/Sam11112222/Silvra/releases/latest).
+**简体中文** | [English](README.en.md)
 
-`silvra-core/` is the shared Kotlin library (SMB / AList access, scanning, config file, players, remote protocol,
-updater). The same module lives in the Silvra and Silvra-TV repositories; keep the two copies in sync when changing it.
+适用于 Android 9.0 及以上（minSdk 28）的手机应用，包名 `xyz.sam1112220.silvra`。无需账号、无需登录、没有功能开关：安装后即可使用全部功能。最新安装包：[Releases](https://github.com/Sam11112222/Silvra/releases/latest)。
 
-## Features
+`silvra-core/` 是共享的 Kotlin 库（SMB / AList 访问、扫描、配置文件、播放器、遥控协议、应用内更新）。同一模块也存在于 Silvra-TV 仓库中，修改时请保持两份一致。
 
-- **First launch**: welcome → add SMB / AList libraries (connection test) → optional APIs → first scan, episode
-  recognition, poster backfill and upload of `silvra-library.json` to each library root. Upload problems are
-  non-blocking notices; a local copy is kept and re-sent at the next sync.
-- **Library** (VidHub-like layout, Material 3): home rows, detail page with season tabs and episode list.
-- **Episode recognition**: one folder = one programme. Optional OpenAI-compatible AI (base URL, key, optional model,
-  built-in JSON-only prompt) with the built-in local rules as fallback; unrecognised files keep their raw file name.
-  Results are written to `silvra-library.json` (merged with the server copy, atomic replace, damaged files kept as
-  `silvra-library.json.corrupt`).
-- **Posters**: missing artwork found with TMDB and uploaded into the movie folder (`poster.jpg` or
-  `<video>-poster.jpg`, sanitised names), so both TV apps show it read-only.
-- **Files**: browse SMB and AList; new folder, upload, replace, rename, delete. AList uses its own API
-  (`/api/fs/put` with `As-Task: false`, `/api/fs/mkdir`, `/api/fs/rename`, `/api/fs/remove`); cloud drives mounted in
-  AList (123Pan…) work through it. Rate limits, read-only drives and permission errors show a friendly message.
-- **Search**: every library (titles, original titles, folders, file names, pinyin on Android 10+) plus AList's
-  server-side search when its index is on.
-- **Player**: Media3 + Jellyfin FFmpeg audio (DTS, DTS-HD MA, TrueHD, AC3, E-AC3, MLP, FLAC, Opus), LibVLC for software
-  video (MPEG-2…), stereo downmix with loudness levelling and dialogue boost, live audio/subtitle switching.
-- **Subtitles**: sidecar files next to the video first; then OpenSubtitles (file hash, title, season/episode) and
-  Assrt/射手; filters for 简体 / 繁體 / 双语 / English; ranking by hash match, episode match, language, release name,
-  format and popularity; automatic best match; one-tap download to cache and optional save next to the video;
-  timing offset. SubDL from the spec is not included yet.
-- **TV Remote** (Kore-style): mDNS discovery of Silvra TV and Silvra TV Legacy, manual IP/port with connection test,
-  pairing, multiple saved TVs; play / pause, seek bar, ±10/30 s, previous / next episode, volume and mute, audio and
-  subtitle tracks, D-pad, OK, Back, Home, Menu, Info; live title and progress over WebSocket. "Play on TV" sends AList
-  `/d/` links, or SMB as `smb://` (TV's own share), with the login once, or through this phone's LAN proxy; sidecar
-  subtitles travel along (inline text for SMB).
-- **Cloudflare Preferred IP** (Settings → Cloudflare Preferred IP): AList / OpenList servers marked "Behind Cloudflare
-  Proxy (Orange Cloud)" connect through a chosen Cloudflare anycast IP. A custom OkHttp `Dns` answers with that IP for
-  those hostnames only (URL, TLS SNI, certificate check and `Host` stay on the domain; 302 targets and every other host
-  use system DNS). Auto-find benchmarks a sample of Cloudflare's published ranges plus your own IPs / CIDRs (or a list
-  imported from a URL): TCP loss and latency, a TLS handshake with your server's name on the ports it uses (443 / 8443 /
-  …), an optional download speed check, then an end-to-end check that your server answers through Cloudflare on the
-  winner. ExoPlayer streams over the same client; LibVLC goes through the local proxy. Clearing it restores system DNS.
-- **About** (Material 3 card at the bottom of Settings): name and version, Developer: Sam (Sam1112220), blog and
-  Bilibili links that open (browser or Bilibili app) or copy.
+## 功能
 
-## Build
+- **首次启动**：欢迎页 → 添加 SMB / AList 媒体库（含连接测试）→ 可选 API → 首次扫描、剧集识别、补全海报，并把 `silvra-library.json` 上传到每个媒体库根目录。上传失败只会提示、不会阻塞；本地保留副本，下次同步时重新发送。
+- **媒体库**（类似 VidHub 的布局，Material 3）：首页分组、带季标签和剧集列表的详情页。
+- **剧集识别**：一个文件夹即一个节目。可选接入兼容 OpenAI 的 AI 接口（Base URL、Key、可选模型名，内置只输出 JSON 的提示词），失败时退回内置本地规则；无法识别的文件保留原始文件名。结果写入 `silvra-library.json`（与服务器上的副本合并、原子替换，损坏的文件保留为 `silvra-library.json.corrupt`）。
+- **海报**：通过 TMDB 查找缺失的海报并上传到影片文件夹（`poster.jpg` 或 `<视频名>-poster.jpg`，文件名已清理），两个电视应用都能只读显示。
+- **文件管理**：浏览 SMB 与 AList；新建文件夹、上传、替换、重命名、删除。AList 使用其自身 API（`/api/fs/put` 搭配 `As-Task: false`、`/api/fs/mkdir`、`/api/fs/rename`、`/api/fs/remove`），挂载在 AList 中的网盘（123 云盘等）也可通过它操作。限流、只读盘和权限错误都会给出易懂的提示。
+- **搜索**：搜索所有媒体库（标题、原名、文件夹、文件名，Android 10 以上支持拼音），AList 开启索引时同时使用其服务端搜索。
+- **播放器**：Media3 + Jellyfin FFmpeg 音频解码（DTS、DTS-HD MA、TrueHD、AC3、E-AC3、MLP、FLAC、Opus），LibVLC 软件解码视频（MPEG-2 等），立体声缩混并带响度均衡与对白增强，可实时切换音轨和字幕。
+- **字幕**：优先使用视频旁的外挂字幕；其次搜索 OpenSubtitles（文件哈希、标题、季 / 集）与射手网（Assrt）；可筛选简体 / 繁體 / 双语 / English；按哈希匹配、剧集匹配、语言、发布名、格式与热度排序；自动选择最佳结果；一键下载到缓存，可选保存到视频旁；支持时间轴偏移。规格中的 SubDL 尚未接入。
+- **电视遥控**（Kore 风格）：每次打开都从设备选择页开始。「已配对设备」按最近使用排序，一点即连并显示「正在连接...」；电视关机或 IP 变化时给出清晰提示，可重试、修改地址或重新配对；长按或 ⋮ 可重命名、修改地址、重新配对、取消配对。「配对新设备」随时可用（局域网自动发现、手动输入 IP、6 位配对码），重复配对会更新原记录而不会产生重复项。遥控界面顶部的「切换设备」可随时回到设备列表。支持播放 / 暂停、进度条、±10/30 秒、上一集 / 下一集、音量与静音、音轨与字幕、方向键、确认、返回、主页、菜单、信息，并通过 WebSocket 实时显示标题与进度。「在电视上播放」会发送 AList 的 `/d/` 链接，或以 `smb://`（电视自己的共享）发送 SMB（只需登录一次），也可经由本机的局域网代理播放；外挂字幕会一并发送（SMB 时以内嵌文本发送）。
+- **Cloudflare 优选 IP**（设置 → Cloudflare 优选 IP）：标记为「位于 Cloudflare 代理之后（橙色云朵）」的 AList / OpenList 服务器会通过选定的 Cloudflare 任播 IP 连接。自定义的 OkHttp `Dns` 只对这些域名返回该 IP（URL、TLS SNI、证书校验和 `Host` 仍使用原域名；302 跳转目标及其他所有域名使用系统 DNS）。自动优选会测试 Cloudflare 公布地址段的抽样以及你自己的 IP / CIDR（也可从网址导入列表）：TCP 丢包与延迟、在服务器所用端口（443 / 8443 / …）上以服务器域名进行 TLS 握手、可选的下载测速，最后通过选出的 IP 端到端验证你的服务器确实经由 Cloudflare 应答。ExoPlayer 使用同一个客户端串流，LibVLC 经由本地代理。清除后恢复系统 DNS。
+- **关于**（设置底部的 Material 3 卡片）：名称与版本、开发者：Sam (Sam1112220)、博客与哔哩哔哩链接（用浏览器或哔哩哔哩应用打开，也可复制）。
 
-Requirements: JDK 17, Android SDK platform 34 (`local.properties` with `sdk.dir=…`, or `ANDROID_HOME`).
+## 构建
+
+环境要求：JDK 17、Android SDK platform 34（在 `local.properties` 中设置 `sdk.dir=…`，或设置 `ANDROID_HOME`）。
 
 ```powershell
 $env:JAVA_HOME = "C:\path\to\jdk-17"
 .\gradlew.bat :core:testDebugUnitTest :app:testDebugUnitTest :app:assembleRelease
 ```
 
-Output: `app/build/outputs/apk/release/Silvra-Mobile-v<version>-release.apk`.
+输出：`app/build/outputs/apk/release/Silvra-Mobile-v<版本号>-release.apk`。
 
-## Signing
+## 签名
 
-Updates install only over an app signed with the same key. Release builds read `keystore.properties`
-(gitignored; copy [`keystore.properties.example`](keystore.properties.example)) and use the keystore it points to.
-Keep the `.jks` file and its password outside the repository and backed up: losing them means users must uninstall
-before they can install a new build. Without `keystore.properties`, release builds fall back to the local debug key so a
-fresh clone still builds (such APKs cannot update a released app).
+只有使用相同密钥签名的安装包才能覆盖安装更新。发布构建会读取 `keystore.properties`（已被 git 忽略；可复制 [`keystore.properties.example`](keystore.properties.example)），并使用其中指定的密钥库。请把 `.jks` 文件及其密码保存在仓库之外并做好备份：一旦丢失，用户必须先卸载才能安装新版本。没有 `keystore.properties` 时，发布构建会退回使用本机调试密钥，因此新克隆的仓库也能直接构建（但这样的安装包无法更新已发布的应用）。
 
-## In-app updates (GitHub Releases)
+## 应用内更新（GitHub Releases）
 
-Settings → **检查更新** shows the installed version (`当前版本: vX.Y.Z`) and checks this repository's latest release;
-the app also checks silently once per session at start-up. When `tag_name` is newer than the installed
-`versionName`, it offers **立即更新** / **稍后再说**, downloads the `.apk` asset with live progress
-(`正在下载更新... XX%`), checks that it is a complete APK of this app with a higher `versionCode`, and opens the
-system installer (FileProvider `content://` URI; on Android 8+ it first asks to allow installing unknown apps).
+设置 → **检查更新** 会显示已安装的版本（`当前版本: vX.Y.Z`），并检查本仓库的最新发布版本；应用每次启动后也会静默检查一次。当 `tag_name` 比已安装的 `versionName` 新时，会提示 **立即更新** / **稍后再说**，实时显示下载进度（`正在下载更新... XX%`）下载 `.apk` 附件，确认它是本应用完整且 `versionCode` 更高的安装包，然后打开系统安装程序（通过 FileProvider 的 `content://` URI；Android 8 以上会先请求允许安装未知应用）。
 
-The source is set in [`app/src/main/java/xyz/sam1112220/silvra/UpdateConfig.kt`](app/src/main/java/xyz/sam1112220/silvra/UpdateConfig.kt): `GITHUB_OWNER`, `GITHUB_REPO`, and optional `API_MIRROR` /
-`DOWNLOAD_MIRROR` prefixes for networks that cannot reach GitHub directly. The repository must stay **public** so the
-API works without a token.
+更新来源在 [`app/src/main/java/xyz/sam1112220/silvra/UpdateConfig.kt`](app/src/main/java/xyz/sam1112220/silvra/UpdateConfig.kt) 中设置：`GITHUB_OWNER`、`GITHUB_REPO`，以及供无法直连 GitHub 的网络使用的可选前缀 `API_MIRROR` / `DOWNLOAD_MIRROR`。仓库必须保持**公开**，才能在不使用令牌的情况下调用 API。
 
-### Publishing a release
+### 发布新版本
 
-1. Bump `appVersionName` **and** `appVersionCode` at the top of `app/build.gradle.kts` (Android only installs a
-   higher `versionCode`; the updater compares the tag with `versionName`).
-2. Build with the release key (see *Signing*): `.\gradlew.bat assembleRelease`.
-3. Create the release with the APK as an asset; the tag must be `v` + `versionName`:
+1. 同时提高 `app/build.gradle.kts` 顶部的 `appVersionName` **和** `appVersionCode`（Android 只会安装 `versionCode` 更高的版本；更新程序用标签与 `versionName` 比较）。
+2. 使用发布密钥构建（见「签名」）：`.\gradlew.bat assembleRelease`。
+3. 创建发布版本并附上安装包；标签必须是 `v` + `versionName`：
 
 ```powershell
-gh release create v1.0.0 "app/build/outputs/apk/release/Silvra-Mobile-v1.0.0-release.apk" --repo Sam11112222/Silvra --title "v1.0.0" --notes "What changed"
+gh release create v1.0.1 "app/build/outputs/apk/release/Silvra-Mobile-v1.0.1-release.apk" --repo Sam11112222/Silvra --title "v1.0.1" --notes "更新内容"
 ```
 
-The release notes become the **更新日志** shown in the app. Drafts and pre-releases are ignored by the updater.
+发布说明会作为应用中显示的 **更新日志**。草稿和预发布版本会被更新程序忽略。
 
-## Related repositories
+## 相关仓库
 
-- [Silvra](https://github.com/Sam11112222/Silvra) — phone app (Android 9+): library manager, poster backfill, TV remote.
-- [Silvra-TV](https://github.com/Sam11112222/Silvra-TV) — Android TV app (Android 9+).
-- [Silvra-TV-Legacy](https://github.com/Sam11112222/Silvra-TV-Legacy) — Android TV app for Android 4.4+.
+- [Silvra](https://github.com/Sam11112222/Silvra) — 手机应用（Android 9+）：媒体库管理、海报补全、电视遥控。
+- [Silvra-TV](https://github.com/Sam11112222/Silvra-TV) — Android TV 应用（Android 9+）。
+- [Silvra-TV-Legacy](https://github.com/Sam11112222/Silvra-TV-Legacy) — 适用于 Android 4.4+ 的 Android TV 应用。
 
-Suite contracts: [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md) and [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
+整套应用的规格说明（英文）：[`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md) 与 [`docs/PROTOCOL.md`](docs/PROTOCOL.md)。
