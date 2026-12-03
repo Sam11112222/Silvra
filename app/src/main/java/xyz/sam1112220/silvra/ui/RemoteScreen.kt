@@ -1,6 +1,18 @@
 package xyz.sam1112220.silvra.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.draw.clip
+import xyz.sam1112220.silvra.core.remote.Rpc
 import android.text.format.DateUtils
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -162,7 +174,7 @@ fun RemoteScreen() {
     Column(Modifier.fillMaxSize()) {
         val tv = current
         if (tv != null) {
-            TopAppBar(
+            StyledTopBar(
                 title = {
                     Column {
                         Text(tv.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -179,7 +191,7 @@ fun RemoteScreen() {
             )
             Panel()
         } else {
-            TopAppBar(title = { Text(stringResource(R.string.remote_pick_tv)) })
+            StyledTopBar(title = { Text(stringResource(R.string.remote_pick_tv)) })
             DeviceSelection(saved, connecting, onConnect = ::connect, onPairNew = { pairNew = true },
                 onRename = { renaming = it }, onEdit = { manual = it; manualOpen = true }, onRepair = ::startPairing)
         }
@@ -267,7 +279,7 @@ private fun DeviceSelection(
             SavedDeviceCard(d, busy = connecting?.id == d.id, enabled = connecting == null, onConnect = { onConnect(d) },
                 onRename = { onRename(d) }, onEdit = { onEdit(d) }, onRepair = { onRepair(d) }, onForget = { TvRemote.forget(d) })
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(24.dp + LocalBottomInset.current))
     }
 }
 
@@ -314,7 +326,9 @@ private fun SavedDeviceCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PairNewSheet(saved: List<TvDevice>, found: List<TvDevice>, onDismiss: () -> Unit, onChoose: (TvDevice) -> Unit, onManual: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss,
+        // iOS: translucent glass sheet; Pixel: the standard tonal sheet.
+        containerColor = if (isIos()) MaterialTheme.colorScheme.surface.copy(alpha = 0.94f) else androidx.compose.material3.BottomSheetDefaults.ContainerColor) {
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             Text(stringResource(R.string.remote_pair_new), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
             SectionHeader(stringResource(R.string.remote_found))
@@ -375,41 +389,44 @@ private fun Panel() {
     var scrub by remember { mutableStateOf<Float?>(null) }
     var audioMenu by remember { mutableStateOf(false) }
     var subMenu by remember { mutableStateOf(false) }
+    var keyboard by remember { mutableStateOf(false) }
     val err: (Throwable) -> Unit = { Repo.notice(message(c, it)) }
+    val ios = isIos()
     // Polling fallback while the WebSocket is down (Kore's model).
     LaunchedEffect(Unit) { while (true) { if (!TvRemote.connected.value) withContext(Dispatchers.IO) { TvRemote.refreshState() }; delay(2000) } }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text(if (now.active) now.title else stringResource(R.string.remote_idle), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                now.label?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                if (now.active) {
-                    val total = now.total.coerceAtLeast(1)
-                    Slider(value = scrub ?: (now.time.toFloat() / total).coerceIn(0f, 1f), onValueChange = { scrub = it },
-                        onValueChangeFinished = { scrub?.let { TvRemote.send("Player.Seek", JSONObject().put("playerid", 1).put("value", JSONObject().put("percentage", it * 100.0)), err) }; scrub = null })
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(Positions.format(scrub?.let { (it * total).toLong() } ?: now.time), style = MaterialTheme.typography.bodySmall)
-                        Text(Positions.format(now.total), style = MaterialTheme.typography.bodySmall)
-                    }
+        Column(
+            (if (ios) Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(22.dp)) else Modifier.fillMaxWidth().clip(CardDefaults.shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)).padding(16.dp),
+        ) {
+            Text(if (now.active) now.title else stringResource(R.string.remote_idle), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 2)
+            now.label?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (now.active) {
+                val total = now.total.coerceAtLeast(1)
+                Slider(value = scrub ?: (now.time.toFloat() / total).coerceIn(0f, 1f), onValueChange = { scrub = it },
+                    onValueChangeFinished = { scrub?.let { TvRemote.send("Player.Seek", JSONObject().put("playerid", 1).put("value", JSONObject().put("percentage", it * 100.0)), err) }; scrub = null })
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(Positions.format(scrub?.let { (it * total).toLong() } ?: now.time), style = MaterialTheme.typography.bodySmall)
+                    Text(Positions.format(now.total), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
-        Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(Icons.Outlined.SkipPrevious, R.string.remote_previous) { TvRemote.send("Player.GoTo", JSONObject().put("playerid", 1).put("to", "previous"), err) }
-            RoundButton(Icons.Outlined.Replay30, R.string.remote_back30) { seek(-30, err) }
-            RoundButton(Icons.Outlined.Replay10, R.string.remote_back10) { seek(-10, err) }
-            FilledIconButton(onClick = { TvRemote.send("Player.PlayPause", JSONObject().put("playerid", 1).put("play", "toggle"), err) }, Modifier.size(64.dp)) {
-                Icon(if (now.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, stringResource(R.string.remote_play_pause), Modifier.size(36.dp))
+        Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RemoteButton(Icons.Outlined.SkipPrevious, stringResource(R.string.remote_previous)) { TvRemote.send("Player.GoTo", JSONObject().put("playerid", 1).put("to", "previous"), err) }
+            RemoteButton(Icons.Outlined.Replay30, stringResource(R.string.remote_back30)) { seek(-30, err) }
+            RemoteButton(Icons.Outlined.Replay10, stringResource(R.string.remote_back10)) { seek(-10, err) }
+            RemoteButton(if (now.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, stringResource(R.string.remote_play_pause), size = 64.dp, primary = true) {
+                TvRemote.send("Player.PlayPause", JSONObject().put("playerid", 1).put("play", "toggle"), err)
             }
-            RoundButton(Icons.Outlined.Forward10, R.string.remote_fwd10) { seek(10, err) }
-            RoundButton(Icons.Outlined.Forward30, R.string.remote_fwd30) { seek(30, err) }
-            RoundButton(Icons.Outlined.SkipNext, R.string.remote_next) { TvRemote.send("Player.GoTo", JSONObject().put("playerid", 1).put("to", "next"), err) }
+            RemoteButton(Icons.Outlined.Forward10, stringResource(R.string.remote_fwd10)) { seek(10, err) }
+            RemoteButton(Icons.Outlined.Forward30, stringResource(R.string.remote_fwd30)) { seek(30, err) }
+            RemoteButton(Icons.Outlined.SkipNext, stringResource(R.string.remote_next)) { TvRemote.send("Player.GoTo", JSONObject().put("playerid", 1).put("to", "next"), err) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(Icons.Outlined.Stop, R.string.remote_stop) { TvRemote.send("Player.Stop", JSONObject().put("playerid", 1), err) }
+            RemoteButton(Icons.Outlined.Stop, stringResource(R.string.remote_stop)) { TvRemote.send("Player.Stop", JSONObject().put("playerid", 1), err) }
             Box {
-                RoundButton(Icons.Outlined.Audiotrack, R.string.remote_audio) { audioMenu = true }
+                RemoteButton(Icons.Outlined.Audiotrack, stringResource(R.string.remote_audio)) { audioMenu = true }
                 DropdownMenu(audioMenu, { audioMenu = false }) {
                     if (now.audio.isEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.remote_no_tracks)) }, onClick = { audioMenu = false })
                     now.audio.forEach { (i, name) ->
@@ -420,7 +437,7 @@ private fun Panel() {
                 }
             }
             Box {
-                RoundButton(Icons.Outlined.ClosedCaption, R.string.remote_subtitles) { subMenu = true }
+                RemoteButton(Icons.Outlined.ClosedCaption, stringResource(R.string.remote_subtitles)) { subMenu = true }
                 DropdownMenu(subMenu, { subMenu = false }) {
                     DropdownMenuItem(text = { Text((if (!now.subtitlesOn) "✓ " else "") + stringResource(R.string.off)) }, onClick = {
                         subMenu = false; TvRemote.send("Player.SetSubtitle", JSONObject().put("playerid", 1).put("subtitle", "off"), err)
@@ -432,36 +449,106 @@ private fun Panel() {
                     }
                 }
             }
-            RoundButton(Icons.AutoMirrored.Outlined.VolumeDown, R.string.remote_volume_down) { TvRemote.send("Application.SetVolume", JSONObject().put("volume", "decrement"), err) }
-            RoundButton(if (now.muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp, R.string.remote_mute) {
+            RemoteButton(Icons.AutoMirrored.Outlined.VolumeDown, stringResource(R.string.remote_volume_down)) { TvRemote.send("Application.SetVolume", JSONObject().put("volume", "decrement"), err) }
+            RemoteButton(if (now.muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp, stringResource(R.string.remote_mute)) {
                 TvRemote.send("Application.SetMute", JSONObject().put("mute", "toggle"), err)
             }
-            RoundButton(Icons.AutoMirrored.Outlined.VolumeUp, R.string.remote_volume_up) { TvRemote.send("Application.SetVolume", JSONObject().put("volume", "increment"), err) }
+            RemoteButton(Icons.AutoMirrored.Outlined.VolumeUp, stringResource(R.string.remote_volume_up)) { TvRemote.send("Application.SetVolume", JSONObject().put("volume", "increment"), err) }
         }
         if (now.volume >= 0) Text(stringResource(R.string.remote_volume, now.volume), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(16.dp))
-        // Directional pad
-        RoundButton(Icons.Outlined.KeyboardArrowUp, R.string.remote_up, 64) { TvRemote.send("Input.Up", onError = err) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RoundButton(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, R.string.remote_left, 64) { TvRemote.send("Input.Left", onError = err) }
-            FilledIconButton(onClick = { TvRemote.send("Input.Select", onError = err) }, Modifier.size(80.dp), shape = CircleShape) { Text(stringResource(R.string.ok), style = MaterialTheme.typography.titleMedium) }
-            RoundButton(Icons.AutoMirrored.Outlined.KeyboardArrowRight, R.string.remote_right, 64) { TvRemote.send("Input.Right", onError = err) }
+        // Directional pad (a glass ring of capsules in the iOS style)
+        Column(
+            (if (ios) Modifier.liquidGlass(RoundedCornerShape(48.dp)).padding(14.dp) else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            RemoteButton(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.remote_up), size = 64.dp) { TvRemote.send("Input.Up", onError = err) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RemoteButton(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.remote_left), size = 64.dp) { TvRemote.send("Input.Left", onError = err) }
+                RemoteButton(null, stringResource(R.string.ok), size = 80.dp, primary = true) { TvRemote.send("Input.Select", onError = err) }
+                RemoteButton(Icons.AutoMirrored.Outlined.KeyboardArrowRight, stringResource(R.string.remote_right), size = 64.dp) { TvRemote.send("Input.Right", onError = err) }
+            }
+            RemoteButton(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.remote_down), size = 64.dp) { TvRemote.send("Input.Down", onError = err) }
         }
-        RoundButton(Icons.Outlined.KeyboardArrowDown, R.string.remote_down, 64) { TvRemote.send("Input.Down", onError = err) }
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            RoundButton(Icons.AutoMirrored.Outlined.ArrowBack, R.string.remote_back) { TvRemote.send("Input.Back", onError = err) }
-            RoundButton(Icons.Outlined.Home, R.string.remote_home) { TvRemote.send("Input.Home", onError = err) }
-            RoundButton(Icons.Outlined.Menu, R.string.remote_menu) { TvRemote.send("Input.ContextMenu", onError = err) }
-            RoundButton(Icons.Outlined.Info, R.string.remote_info) { TvRemote.send("Input.Info", onError = err) }
+        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            RemoteButton(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.remote_back)) { TvRemote.send("Input.Back", onError = err) }
+            RemoteButton(Icons.Outlined.Home, stringResource(R.string.remote_home)) { TvRemote.send("Input.Home", onError = err) }
+            RemoteButton(Icons.Outlined.Menu, stringResource(R.string.remote_menu)) { TvRemote.send("Input.ContextMenu", onError = err) }
+            RemoteButton(Icons.Outlined.Info, stringResource(R.string.remote_info)) { TvRemote.send("Input.Info", onError = err) }
         }
-        Spacer(Modifier.width(8.dp))
+        // 键盘输入: type on the phone, send once with 发送.
+        CapsuleButton(Icons.Outlined.Keyboard, stringResource(R.string.remote_keyboard), Modifier.padding(top = 18.dp).fillMaxWidth()) { keyboard = true }
+        Spacer(Modifier.height(8.dp + LocalBottomInset.current))
+    }
+    if (keyboard) KeyboardSheet(onDismiss = { keyboard = false })
+}
+
+/**
+ * Phone keyboard for the TV: a normal text box with a clear button and an explicit 发送. Nothing is transmitted
+ * while typing; 发送 writes the text into the TV's focused text field, which saves it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KeyboardSheet(onDismiss: () -> Unit) {
+    val c = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var text by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    ModalBottomSheet(onDismissRequest = onDismiss,
+        // iOS: translucent glass sheet; Pixel: the standard tonal sheet.
+        containerColor = if (isIos()) MaterialTheme.colorScheme.surface.copy(alpha = 0.94f) else androidx.compose.material3.BottomSheetDefaults.ContainerColor) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
+            Text(stringResource(R.string.remote_keyboard_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.remote_keyboard_hint), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            OutlinedTextField(
+                value = text, onValueChange = { text = it; status = null },
+                label = { Text(stringResource(R.string.remote_keyboard_field)) },
+                trailingIcon = {
+                    if (text.isNotEmpty()) IconButton(onClick = { text = ""; status = null }) { Icon(Icons.Outlined.Clear, stringResource(R.string.remote_clear)) }
+                },
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = cs.onSurface, unfocusedTextColor = cs.onSurface,
+                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                status?.let { (ok, msg) ->
+                    Text(msg, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium, color = if (ok) cs.tertiary else cs.error)
+                } ?: Spacer(Modifier.weight(1f))
+                OutlinedButton(onClick = { text = ""; status = null }, enabled = text.isNotEmpty() && !sending) { Text(stringResource(R.string.remote_clear)) }
+                Spacer(Modifier.width(10.dp))
+                Button(enabled = text.isNotEmpty() && !sending, onClick = {
+                    sending = true
+                    status = null
+                    scope.launch {
+                        status = try {
+                            val saved = TvRemote.sendText(text)
+                            true to c.getString(if (saved) R.string.remote_sent_saved else R.string.remote_sent)
+                        } catch (e: RpcException) {
+                            false to when (e.code) {
+                                Rpc.NO_INPUT_FOCUSED -> c.getString(R.string.remote_text_no_field)
+                                Rpc.METHOD_NOT_FOUND -> c.getString(R.string.remote_text_unsupported)
+                                Rpc.INVALID_PARAMS -> c.getString(R.string.remote_text_too_long)
+                                else -> message(c, e)
+                            }
+                        } catch (t: Throwable) {
+                            false to message(c, t)
+                        }
+                        sending = false
+                    }
+                }) {
+                    if (sending) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = cs.onPrimary)
+                    else Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(if (sending) R.string.remote_sending else R.string.remote_send))
+                }
+            }
+        }
     }
 }
 
 private fun seek(seconds: Int, err: (Throwable) -> Unit) =
     TvRemote.send("Player.Seek", JSONObject().put("playerid", 1).put("value", JSONObject().put("seconds", seconds)), err)
-
-@Composable
-private fun RoundButton(icon: ImageVector, label: Int, size: Int = 48, onClick: () -> Unit) {
-    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(size.dp)) { Icon(icon, stringResource(label)) }
-}

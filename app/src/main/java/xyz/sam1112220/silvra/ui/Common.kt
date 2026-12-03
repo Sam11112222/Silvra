@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import xyz.sam1112220.silvra.core.net.CloudflareIp
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +91,12 @@ fun Poster(item: MediaItem, width: Dp, onClick: () -> Unit, progress: Float = 0f
 
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier) {
+    if (isIos()) {
+        // iOS: small grey caption above a group.
+        Text(text.uppercase(), modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.3.sp)
+        return
+    }
     Text(text, modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
 }
@@ -152,7 +159,7 @@ fun SourceEditorDialog(source: SourceConfig?, type: SourceConfig.Type, onDismiss
                             Text(stringResource(if (bareIp) R.string.cf_proxied_needs_domain else R.string.cf_proxied_note),
                                 color = if (bareIp) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         },
-                        trailingContent = { Switch(checked = cloudflare, onCheckedChange = { cloudflare = it }) },
+                        trailingContent = { StyledSwitch(checked = cloudflare, onCheckedChange = { cloudflare = it }) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier.clickable { cloudflare = !cloudflare },
                     )
@@ -200,7 +207,9 @@ fun SourceEditorDialog(source: SourceConfig?, type: SourceConfig.Type, onDismiss
 fun AboutCard() {
     val c = LocalContext.current
     val version = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName } catch (t: Throwable) { BuildConfig.VERSION_NAME }
-    Card(Modifier.fillMaxWidth().padding(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+    // Pixel: tonal secondary card. iOS: an inset grouped card like the rest of Settings.
+    Card(Modifier.fillMaxWidth().padding(16.dp), shape = if (isIos()) RoundedCornerShape(12.dp) else CardDefaults.shape,
+        colors = CardDefaults.cardColors(containerColor = if (isIos()) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.padding(vertical = 8.dp)) {
             ListItem(headlineContent = { Text(stringResource(R.string.app_name) + "  " + version, fontWeight = FontWeight.SemiBold) },
                 supportingContent = { Text(stringResource(R.string.about_developer, Silvra.DEVELOPER)) },

@@ -82,7 +82,7 @@ fun HomeScreen(open: (String) -> Unit) {
     val state by Repo.state.collectAsState()
     val c = LocalContext.current
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold) }, actions = {
+        StyledTopBar(title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold) }, actions = {
             if (state.syncing) CircularProgressIndicator(Modifier.size(22.dp).padding(end = 4.dp), strokeWidth = 2.dp)
             else IconButton(onClick = { Repo.refresh() }) { Icon(Icons.Outlined.Refresh, stringResource(R.string.sync_now)) }
         })
@@ -97,7 +97,7 @@ fun HomeScreen(open: (String) -> Unit) {
         }
         val continueWatching = items.filter { m -> m.files.any { Positions.get(c, it.url) > 0 } }
             .sortedByDescending { m -> m.files.maxOf { Positions.lastPlayed(c, it.url) } }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current)) {
             if (continueWatching.isNotEmpty()) {
                 item { SectionHeader(stringResource(R.string.row_continue)) }
                 item { PosterRow(continueWatching, open, progress = { m -> m.files.maxOf { Positions.progress(c, it.url) } }) }
@@ -171,7 +171,7 @@ fun DetailScreen(id: String, back: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        StyledTopBar(title = { Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) } })
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
@@ -264,7 +264,7 @@ fun SearchScreen(open: (String) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(value = q, onValueChange = { q = it }, singleLine = true, placeholder = { Text(stringResource(R.string.search_hint)) },
             modifier = Modifier.fillMaxWidth().padding(16.dp))
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomInset.current)) {
             items(local, key = { "l" + it.item!!.id }) { h ->
                 ListItem(headlineContent = { Text(h.title) }, supportingContent = { Text(h.subtitle) },
                     leadingContent = { Box(Modifier.width(48.dp)) { Poster(h.item!!, 48.dp, onClick = { open(h.item.id) }) } },

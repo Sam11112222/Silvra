@@ -123,7 +123,7 @@ fun BrowseScreen() {
     BackHandler(enabled = source != null) { if (path.size > 1) path = path.dropLast(1) else { source = null; path = emptyList() } }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
+        StyledTopBar(
             title = { Text(if (source == null) stringResource(R.string.tab_library) else dir!!.trimEnd('/').substringAfterLast('/').ifEmpty { source!!.name }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { if (source != null) IconButton(onClick = { if (path.size > 1) path = path.dropLast(1) else { source = null; path = emptyList() } }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) } },
             actions = {
@@ -143,7 +143,7 @@ fun BrowseScreen() {
         if (loading || busy != null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
         busy?.let { Text(it, Modifier.padding(horizontal = 16.dp)) }
         if (source == null) {
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalBottomInset.current)) {
                 items(Repo.sources(), key = { it.id }) { s ->
                     ListItem(headlineContent = { Text(s.name) },
                         supportingContent = { Text((if (s.type == SourceConfig.Type.SMB) "SMB · " + s.rootUrl() else "AList · " + s.alistBase() + "/" + s.folder)) },
@@ -154,7 +154,7 @@ fun BrowseScreen() {
             }
         } else {
             error?.let { Text(it, Modifier.padding(16.dp)) }
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalBottomInset.current)) {
                 items(entries, key = { it.url }) { e ->
                     Box {
                         ListItem(

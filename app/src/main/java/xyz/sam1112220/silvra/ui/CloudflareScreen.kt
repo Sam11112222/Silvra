@@ -119,7 +119,7 @@ fun CloudflareScreen(back: () -> Unit) {
     val shown = if (scan.running || scan.top.isNotEmpty()) scan.top else settings.results
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(stringResource(R.string.cf_title)) },
+        StyledTopBar(title = { Text(stringResource(R.string.cf_title)) },
             navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) } })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             // ---------------------------------------------------------- current IP
@@ -131,7 +131,7 @@ fun CloudflareScreen(back: () -> Unit) {
                             fontFamily = if (valid) FontFamily.Monospace else null, color = if (valid) cs.onSurface else cs.onSurfaceVariant)
                     },
                     leadingContent = { Icon(Icons.Outlined.Dns, null, tint = cs.primary) },
-                    trailingContent = { Switch(checked = settings.enabled && valid, enabled = valid, onCheckedChange = { CloudflareIp.setEnabled(it) }) },
+                    trailingContent = { StyledSwitch(checked = settings.enabled && valid, enabled = valid, onCheckedChange = { CloudflareIp.setEnabled(it) }) },
                     colors = ListItemDefaults.colors(containerColor = cs.surfaceContainerHigh),
                 )
                 Text(
@@ -190,9 +190,9 @@ fun CloudflareScreen(back: () -> Unit) {
             }
             Text(stringResource(R.string.cf_ports_note), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             ListItem(headlineContent = { Text(stringResource(R.string.cf_builtin)) }, supportingContent = { Text(stringResource(R.string.cf_builtin_note)) },
-                trailingContent = { Switch(settings.builtInRanges, { on -> CloudflareIp.update { it.copy(builtInRanges = on) } }, enabled = !scan.running) })
+                trailingContent = { StyledSwitch(settings.builtInRanges, { on -> CloudflareIp.update { it.copy(builtInRanges = on) } }, enabled = !scan.running) })
             ListItem(headlineContent = { Text(stringResource(R.string.cf_speed_test)) }, supportingContent = { Text(stringResource(R.string.cf_speed_test_note)) },
-                trailingContent = { Switch(settings.speedTest, { on -> CloudflareIp.update { it.copy(speedTest = on) } }, enabled = !scan.running) })
+                trailingContent = { StyledSwitch(settings.speedTest, { on -> CloudflareIp.update { it.copy(speedTest = on) } }, enabled = !scan.running) })
             Column(Modifier.padding(horizontal = 16.dp)) {
                 OutlinedTextField(
                     value = custom, onValueChange = { custom = it }, label = { Text(stringResource(R.string.cf_custom)) },

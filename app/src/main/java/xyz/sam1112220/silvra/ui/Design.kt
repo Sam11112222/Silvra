@@ -1,0 +1,398 @@
+package xyz.sam1112220.silvra.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import xyz.sam1112220.silvra.data.Prefs
+
+// ------------------------------------------------------------------ the setting
+
+/** 软件设计风格: Google Pixel (Material 3 Expressive, default) or iOS 27 (Apple Liquid Glass). */
+enum class DesignStyle(val key: String) {
+    PIXEL("pixel"), IOS("ios");
+
+    companion object {
+        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: PIXEL
+    }
+}
+
+/** Current design style, persisted in the app settings; every screen recomposes when it changes (no restart). */
+object Design {
+    private val _style = MutableStateFlow(DesignStyle.PIXEL)
+    private var loaded = false
+    val style: StateFlow<DesignStyle>
+        get() {
+            if (!loaded) { loaded = true; _style.value = DesignStyle.of(Prefs.designStyle) }
+            return _style
+        }
+
+    fun set(s: DesignStyle) {
+        loaded = true
+        Prefs.designStyle = s.key
+        _style.value = s
+    }
+}
+
+val LocalDesign = staticCompositionLocalOf { DesignStyle.PIXEL }
+
+/** Bottom space screens leave free for the floating iOS tab bar (0 with the Material navigation bar). */
+val LocalBottomInset = staticCompositionLocalOf { 0.dp }
+
+@Composable
+fun isIos() = LocalDesign.current == DesignStyle.IOS
+
+// ------------------------------------------------------------------ iOS look: colours, shapes, type
+
+/** iOS system colours (light): grouped background, white cells, system blue, separators. */
+internal val IosLight = lightColorScheme(
+    primary = Color(0xFF007AFF), onPrimary = Color.White,
+    primaryContainer = Color(0xFFDCEBFF), onPrimaryContainer = Color(0xFF00326B),
+    secondary = Color(0xFF8E8E93), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE5E5EA), onSecondaryContainer = Color(0xFF1C1C1E),
+    tertiary = Color(0xFF34C759), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFD9F6E0), onTertiaryContainer = Color(0xFF0B3D1A),
+    error = Color(0xFFFF3B30), onError = Color.White, errorContainer = Color(0xFFFFE1DF), onErrorContainer = Color(0xFF5C0A05),
+    background = Color(0xFFF2F2F7), onBackground = Color(0xFF000000),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF000000),
+    surfaceVariant = Color(0xFFE5E5EA), onSurfaceVariant = Color(0xFF6C6C70),
+    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFFFFFF), surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFFFFFFF),
+    outline = Color(0xFFC6C6C8), outlineVariant = Color(0xFFD1D1D6),
+    inverseSurface = Color(0xFF1C1C1E), inverseOnSurface = Color.White, inversePrimary = Color(0xFF0A84FF),
+)
+
+/** iOS system colours (dark): black background, elevated grey cells. */
+internal val IosDark = darkColorScheme(
+    primary = Color(0xFF0A84FF), onPrimary = Color.White,
+    primaryContainer = Color(0xFF0A3A73), onPrimaryContainer = Color(0xFFD6E8FF),
+    secondary = Color(0xFF98989F), onSecondary = Color.Black,
+    secondaryContainer = Color(0xFF3A3A3C), onSecondaryContainer = Color.White,
+    tertiary = Color(0xFF30D158), onTertiary = Color.Black,
+    tertiaryContainer = Color(0xFF0F3D1E), onTertiaryContainer = Color(0xFFCFF5DA),
+    error = Color(0xFFFF453A), onError = Color.White, errorContainer = Color(0xFF5C120D), onErrorContainer = Color(0xFFFFDAD6),
+    background = Color(0xFF000000), onBackground = Color.White,
+    surface = Color(0xFF1C1C1E), onSurface = Color.White,
+    surfaceVariant = Color(0xFF2C2C2E), onSurfaceVariant = Color(0xFF98989F),
+    surfaceContainerLowest = Color(0xFF000000), surfaceContainerLow = Color(0xFF1C1C1E), surfaceContainer = Color(0xFF1C1C1E),
+    surfaceContainerHigh = Color(0xFF2C2C2E), surfaceContainerHighest = Color(0xFF2C2C2E),
+    outline = Color(0xFF38383A), outlineVariant = Color(0xFF48484A),
+    inverseSurface = Color.White, inverseOnSurface = Color.Black, inversePrimary = Color(0xFF007AFF),
+)
+
+internal val IosShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp), extraLarge = RoundedCornerShape(22.dp),
+)
+
+/** Tighter, heavier titles and a 17 sp body, like iOS text styles. */
+internal val IosTypography: Typography = Typography().let { t ->
+    t.copy(
+        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+        titleMedium = t.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+        titleSmall = t.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        bodyLarge = t.bodyLarge.copy(fontSize = 17.sp, letterSpacing = (-0.2).sp),
+        bodyMedium = t.bodyMedium.copy(fontSize = 15.sp, letterSpacing = (-0.1).sp),
+        bodySmall = t.bodySmall.copy(fontSize = 13.sp, letterSpacing = 0.sp),
+        labelLarge = t.labelLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp),
+    )
+}
+
+// ------------------------------------------------------------------ iOS press feedback (no ripple)
+
+/** Spring scale-down with a faint highlight on press, used for every clickable in the iOS style. */
+object PressScaleIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = PressScaleNode(interactionSource)
+    override fun equals(other: Any?) = other === this
+    override fun hashCode() = 0x51A7
+}
+
+private class PressScaleNode(private val source: InteractionSource) : androidx.compose.ui.Modifier.Node(), DrawModifierNode {
+    private val pressScale = Animatable(1f)
+    private val highlight = Animatable(0f)
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            source.interactions.collect { i ->
+                when (i) {
+                    is PressInteraction.Press -> {
+                        launch { pressScale.animateTo(0.965f, spring(dampingRatio = 0.7f, stiffness = 900f)) }
+                        launch { highlight.animateTo(1f, tween(80)) }
+                    }
+                    is PressInteraction.Release, is PressInteraction.Cancel -> {
+                        launch { pressScale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 420f)) }
+                        launch { highlight.animateTo(0f, tween(260)) }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        scale(pressScale.value) { this@draw.drawContent() }
+        if (highlight.value > 0f) drawRect(Color(0xFF8E8E93).copy(alpha = 0.12f * highlight.value))
+    }
+}
+
+// ------------------------------------------------------------------ controls
+
+/** M3 switch (Pixel) or an iOS toggle: green track, white thumb sliding with a spring. */
+@Composable
+fun StyledSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) {
+    if (!isIos()) {
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        return
+    }
+    val dark = isSystemInDarkTheme()
+    val travel by animateDpAsState(if (checked) 20.dp else 0.dp, spring(dampingRatio = 0.7f, stiffness = 600f), label = "thumb")
+    val on by animateFloatAsState(if (checked) 1f else 0f, tween(180), label = "track")
+    val offTrack = if (dark) Color(0xFF39393D) else Color(0xFFE9E9EA)
+    val track = androidx.compose.ui.graphics.lerp(offTrack, MaterialTheme.colorScheme.tertiary, on)
+    Box(
+        Modifier.size(51.dp, 31.dp).clip(RoundedCornerShape(50)).background(track.copy(alpha = if (enabled) 1f else 0.45f))
+            .then(if (onCheckedChange != null) Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange) else Modifier)
+            .padding(2.dp),
+    ) {
+        Box(Modifier.offset(x = travel).size(27.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(Color.White))
+    }
+}
+
+/** Top bar: Material (Pixel) or a centred, translucent iOS navigation bar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StyledTopBar(title: @Composable () -> Unit, navigationIcon: @Composable () -> Unit = {}, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
+    if (!isIos()) {
+        TopAppBar(title = title, navigationIcon = navigationIcon, actions = actions)
+        return
+    }
+    val cs = MaterialTheme.colorScheme
+    CenterAlignedTopAppBar(
+        title = title, navigationIcon = navigationIcon, actions = actions,
+        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = cs.background.copy(alpha = 0.86f), titleContentColor = cs.onBackground,
+            navigationIconContentColor = cs.primary, actionIconContentColor = cs.primary),
+    )
+}
+
+/**
+ * Settings group: Material section header (Pixel), or an iOS inset grouped card with a small grey caption. Put
+ * [GroupDivider] between rows.
+ */
+@Composable
+fun SettingsGroup(title: String?, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    if (!isIos()) {
+        Column(Modifier.fillMaxWidth()) {
+            title?.let { SectionHeader(it) }
+            content()
+            footer?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
+        }
+        return
+    }
+    Column(Modifier.fillMaxWidth().padding(top = if (title == null) 20.dp else 6.dp)) {
+        title?.let {
+            Text(it.uppercase(), Modifier.padding(start = 32.dp, end = 32.dp, top = 18.dp, bottom = 6.dp),
+                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, letterSpacing = 0.3.sp)
+        }
+        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surface), content = content)
+        footer?.let { Text(it, Modifier.padding(start = 32.dp, end = 32.dp, top = 6.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
+    }
+}
+
+/** Hairline separator between rows of an iOS group (nothing in the Pixel style). */
+@Composable
+fun GroupDivider(inset: Dp = 16.dp) {
+    if (isIos()) HorizontalDivider(Modifier.padding(start = inset), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+// ------------------------------------------------------------------ Liquid Glass surfaces
+
+/** Translucent glass fill + top-lit specular rim, for capsules and circles in the iOS style. */
+@Composable
+fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape, tint: Color = Color.Unspecified): Modifier {
+    val dark = isSystemInDarkTheme()
+    val fill = if (tint != Color.Unspecified) tint else if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.62f)
+    val rim = if (dark) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.05f)))
+    else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color.Black.copy(alpha = 0.06f)))
+    return this
+        .shadow(if (dark) 0.dp else 6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.10f))
+        .clip(shape)
+        .background(fill)
+        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.08f else 0.25f), Color.Transparent)))
+        .border(BorderStroke(1.dp, rim), shape)
+}
+
+/**
+ * Round remote button: tonal Material icon button (Pixel) or a glass capsule that springs down when pressed (iOS).
+ * [primary] makes it the accent button (play / OK).
+ */
+@Composable
+fun RemoteButton(icon: ImageVector?, description: String, size: Dp = 48.dp, primary: Boolean = false, text: String? = null, onClick: () -> Unit) {
+    val ios = isIos()
+    if (!ios) {
+        val content: @Composable () -> Unit = {
+            if (icon != null) Icon(icon, description, Modifier.size(if (size >= 64.dp) 32.dp else 24.dp))
+            else Text(text ?: description, style = MaterialTheme.typography.titleMedium)
+        }
+        if (primary) androidx.compose.material3.FilledIconButton(onClick = onClick, modifier = Modifier.size(size), shape = CircleShape) { content() }
+        else androidx.compose.material3.FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(size)) { content() }
+        return
+    }
+    val cs = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val s by animateFloatAsState(if (pressed) 0.9f else 1f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "press")
+    Box(
+        Modifier.size(size).scale(s)
+            .liquidGlass(CircleShape, tint = if (primary) cs.primary.copy(alpha = 0.88f) else Color.Unspecified)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClickLabel = description, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        val tint = if (primary) Color.White else cs.onSurface
+        if (icon != null) Icon(icon, description, Modifier.size(if (size >= 64.dp) 30.dp else 22.dp), tint = tint)
+        else Text(text ?: description, style = MaterialTheme.typography.titleMedium, color = tint)
+    }
+}
+
+/** A labelled capsule control (e.g. 键盘输入): tonal button (Pixel) or glass capsule (iOS). */
+@Composable
+fun CapsuleButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    if (!isIos()) {
+        androidx.compose.material3.FilledTonalButton(onClick = onClick, modifier = modifier) {
+            Icon(icon, null, Modifier.size(18.dp))
+            androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+            Text(label)
+        }
+        return
+    }
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val s by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "press")
+    Row(
+        modifier.height(46.dp).scale(s).liquidGlass(RoundedCornerShape(50))
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/**
+ * Floating Liquid Glass tab bar (iOS style): a detached translucent pill with a specular top rim and a glass lens
+ * that glides to the selected tab.
+ */
+@Composable
+fun GlassTabBar(items: List<Pair<ImageVector, String>>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val dark = isSystemInDarkTheme()
+    val shape = RoundedCornerShape(50)
+    BoxWithConstraints(
+        modifier.fillMaxWidth().height(GLASS_BAR_HEIGHT)
+            .shadow(18.dp, shape, ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.22f))
+            .clip(shape)
+            .background(if (dark) Color(0xFF1C1C1E).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.80f))
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.07f else 0.35f), Color.Transparent)))
+            .border(BorderStroke(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.30f else 0.95f), Color.White.copy(alpha = 0.02f)))), shape)
+            .padding(5.dp),
+    ) {
+        val slot = maxWidth / items.size
+        val lensX by animateDpAsState(slot * selected, spring(dampingRatio = 0.72f, stiffness = 420f), label = "lens")
+        // Sliding glass lens behind the selected tab.
+        Box(Modifier.offset(x = lensX).width(slot).fillMaxHeight().drawBehind {
+            val r = CornerRadius(size.height / 2)
+            drawRoundRect(cs.primary.copy(alpha = if (dark) 0.22f else 0.12f), cornerRadius = r)
+            drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.16f else 0.55f), Color.Transparent)), cornerRadius = r)
+            val w = 1.dp.toPx()
+            drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.35f else 0.9f), Color.White.copy(alpha = 0.05f))),
+                topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w), cornerRadius = CornerRadius(size.height / 2 - w / 2), style = Stroke(w))
+        })
+        Row(Modifier.fillMaxWidth().fillMaxHeight()) {
+            items.forEachIndexed { i, (icon, label) ->
+                val active = i == selected
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clip(shape).clickable(role = Role.Tab, onClick = { onSelect(i) }),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(icon, null, Modifier.size(24.dp), tint = if (active) cs.primary else cs.onSurfaceVariant)
+                    Text(label, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (active) cs.primary else cs.onSurfaceVariant, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+val GLASS_BAR_HEIGHT = 64.dp

@@ -410,6 +410,16 @@ object TvRemote {
         }
     }
 
+    /**
+     * Input.SendText (PROTOCOL.md §2.6): writes [text] into the text field that has focus on the TV, which commits and
+     * saves it. Returns whether the TV field saved it; throws [RpcException] (-32010 when no field has focus).
+     */
+    suspend fun sendText(text: String): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val d = current.value ?: throw java.io.IOException("No TV selected")
+        val r = call(d, "Input.SendText", JSONObject().put("text", text).put("done", true), readTimeoutSec = 10)
+        (r as? JSONObject)?.optBoolean("saved") ?: false
+    }
+
     /** Player.Open with a queue (PROTOCOL.md §2.6). */
     fun open(queue: List<RemoteItem>, position: Int, resumeMs: Long) {
         val d = current.value ?: throw IllegalStateException("No TV selected")

@@ -322,4 +322,22 @@
     <string name="remote_unpair">取消配对</string>
     <string name="remote_unpair_text">要从此手机移除 %1$s 吗？之后可随时重新配对。</string>
     <string name="remote_already_paired">已配对</string>
+    <string name="remote_keyboard">键盘输入</string>
+    <string name="remote_keyboard_title">用手机输入文字</string>
+    <string name="remote_keyboard_hint">文字会填入电视上当前选中的输入框并自动保存。点按「发送」前不会传输任何内容。</string>
+    <string name="remote_keyboard_field">文字</string>
+    <string name="remote_send">发送</string>
+    <string name="remote_sending">正在发送...</string>
+    <string name="remote_clear">清除</string>
+    <string name="remote_sent_saved">已发送：电视已填入并保存。</string>
+    <string name="remote_sent">已发送：电视已填入。</string>
+    <string name="remote_text_no_field">请先在电视上将光标移动到输入框。</string>
+    <string name="remote_text_unsupported">这台电视上的银映版本暂不支持键盘输入，请先更新电视端应用。</string>
+    <string name="remote_text_too_long">文字太长（最多 4096 个字符）。</string>
+    <string name="design_style">软件设计风格</string>
+    <string name="design_style_note">立即应用到整个应用。</string>
+    <string name="design_pixel">Google Pixel 风格</string>
+    <string name="design_pixel_note">Material 3 Expressive · 默认</string>
+    <string name="design_ios">iOS 27 风格</string>
+    <string name="design_ios_note">Apple 液态玻璃</string>
 </resources>

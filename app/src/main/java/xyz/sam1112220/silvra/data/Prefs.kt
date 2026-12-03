@@ -46,6 +46,8 @@ object Prefs {
         set(v) = p.edit().putInt("dialogue_boost", v).apply()
 
     var lastDeviceId: String by str("last_device")
+    /** 软件设计风格: "pixel" (default) or "ios". */
+    var designStyle: String by str("design_style")
 
     val aiConfigured get() = aiBaseUrl.isNotBlank() && aiKey.isNotBlank()
 

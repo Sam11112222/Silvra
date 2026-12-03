@@ -3,7 +3,15 @@ package xyz.sam1112220.silvra.ui
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -56,15 +64,23 @@ private val SilvraDark = darkColorScheme(
     inverseSurface = Color(0xFFE2E2E9), inverseOnSurface = Color(0xFF2E3036), inversePrimary = Color(0xFF3D5A8F),
 )
 
+/** iOS-style press highlight for the Material buttons that keep their own feedback: a faint, quick tint. */
+private val IosHighlight = RippleAlpha(pressedAlpha = 0.10f, focusedAlpha = 0.06f, draggedAlpha = 0.08f, hoveredAlpha = 0.04f)
+
 /**
  * Silvra theme. Wraps everything in a Surface bound to background / onBackground, so content outside a Scaffold
  * (the first-launch screens) gets the right content colour in dark mode, and keeps the status / navigation bar icons
  * readable against it.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SilvraTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val c = LocalContext.current
+    // 软件设计风格: Pixel (Material You, dynamic tonal colours) or iOS 27 (system colours, Liquid Glass, no ripple).
+    val style by Design.style.collectAsState()
+    val ios = style == DesignStyle.IOS
     val scheme = when {
+        ios -> if (dark) IosDark else IosLight
         Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(c) else dynamicLightColorScheme(c)
         dark -> SilvraDark
         else -> SilvraLight
@@ -79,7 +95,14 @@ fun SilvraTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
             }
         }
     }
-    MaterialTheme(colorScheme = scheme) {
-        Surface(Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) { content() }
+    MaterialTheme(colorScheme = scheme, shapes = if (ios) IosShapes else MaterialTheme.shapes, typography = if (ios) IosTypography else MaterialTheme.typography) {
+        CompositionLocalProvider(
+            LocalDesign provides style,
+            // iOS: spring press-scale instead of the Android ripple on rows and cards; Material keeps its ripple.
+            LocalIndication provides if (ios) PressScaleIndication else LocalIndication.current,
+            LocalRippleConfiguration provides if (ios) RippleConfiguration(color = scheme.onSurface, rippleAlpha = IosHighlight) else LocalRippleConfiguration.current,
+        ) {
+            Surface(Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) { content() }
+        }
     }
 }

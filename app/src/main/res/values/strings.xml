@@ -322,4 +322,22 @@
     <string name="remote_unpair">Unpair</string>
     <string name="remote_unpair_text">Remove %1$s from this phone? You can pair it again at any time.</string>
     <string name="remote_already_paired">paired</string>
+    <string name="remote_keyboard">Keyboard input</string>
+    <string name="remote_keyboard_title">Type on the phone</string>
+    <string name="remote_keyboard_hint">The text goes into the text field selected on the TV and is saved there. Nothing is sent until you tap Send.</string>
+    <string name="remote_keyboard_field">Text</string>
+    <string name="remote_send">Send</string>
+    <string name="remote_sending">Sending…</string>
+    <string name="remote_clear">Clear</string>
+    <string name="remote_sent_saved">Sent — filled in and saved on the TV.</string>
+    <string name="remote_sent">Sent — filled in on the TV.</string>
+    <string name="remote_text_no_field">Move the cursor to a text field on the TV first.</string>
+    <string name="remote_text_unsupported">This TV\'s Silvra version cannot receive text yet. Update the TV app first.</string>
+    <string name="remote_text_too_long">The text is too long (at most 4096 characters).</string>
+    <string name="design_style">App design style</string>
+    <string name="design_style_note">Applies to the whole app right away.</string>
+    <string name="design_pixel">Google Pixel style</string>
+    <string name="design_pixel_note">Material 3 Expressive · default</string>
+    <string name="design_ios">iOS 27 style</string>
+    <string name="design_ios_note">Apple Liquid Glass</string>
 </resources>

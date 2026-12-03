@@ -1,5 +1,19 @@
 package xyz.sam1112220.silvra.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -69,26 +83,34 @@ fun SettingsScreen(openCloudflare: () -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     var editor by remember { mutableStateOf<Pair<SourceConfig?, SourceConfig.Type>?>(null) }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(stringResource(R.string.tab_settings)) })
+        StyledTopBar(title = { Text(stringResource(R.string.tab_settings)) })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            SectionHeader(stringResource(R.string.settings_sources))
-            key(version) {
-                Repo.sources().forEach { s ->
-                    ListItem(headlineContent = { Text(s.name) }, supportingContent = { Text(if (s.type == SourceConfig.Type.SMB) s.rootUrl() else s.alistBase() + "/" + s.folder) },
-                        leadingContent = { Icon(Icons.Outlined.Storage, null) }, modifier = Modifier.clickable { editor = s to s.type })
+            DesignStylePicker()
+            SettingsGroup(stringResource(R.string.settings_sources)) {
+                key(version) {
+                    Repo.sources().forEachIndexed { i, s ->
+                        if (i > 0) GroupDivider(56.dp)
+                        ListItem(headlineContent = { Text(s.name) }, supportingContent = { Text(if (s.type == SourceConfig.Type.SMB) s.rootUrl() else s.alistBase() + "/" + s.folder) },
+                            leadingContent = { Icon(Icons.Outlined.Storage, null) }, modifier = Modifier.clickable { editor = s to s.type })
+                    }
                 }
+                if (Repo.sources().isNotEmpty()) GroupDivider()
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { editor = null to SourceConfig.Type.SMB }) { Text(stringResource(R.string.add_smb)) }
+                    OutlinedButton(onClick = { editor = null to SourceConfig.Type.ALIST }) { Text(stringResource(R.string.add_alist)) }
+                }
+                GroupDivider()
+                CloudflareEntry(openCloudflare)
             }
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { editor = null to SourceConfig.Type.SMB }) { Text(stringResource(R.string.add_smb)) }
-                OutlinedButton(onClick = { editor = null to SourceConfig.Type.ALIST }) { Text(stringResource(R.string.add_alist)) }
+            SettingsGroup(null) { ApiEditor(onSaved = { Repo.refresh() }) }
+            SettingsGroup(stringResource(R.string.settings_playback)) { PlaybackPrefs() }
+            SettingsGroup(null) {
+                SyncRow()
+                GroupDivider()
+                UpdateEntry()
             }
-            CloudflareEntry(openCloudflare)
-            ApiEditor(onSaved = { Repo.refresh() })
-            PlaybackPrefs()
-            SyncRow()
-            UpdateEntry()
             AboutCard()
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(24.dp + LocalBottomInset.current))
         }
     }
     editor?.let { (s, t) -> SourceEditorDialog(s, t, onDismiss = { editor = null }, onSaved = { editor = null; version++; Repo.refresh() }) }
@@ -96,6 +118,76 @@ fun SettingsScreen(openCloudflare: () -> Unit) {
 
 @Composable
 private fun key(v: Int, content: @Composable () -> Unit) = androidx.compose.runtime.key(v) { content() }
+
+/**
+ * 软件设计风格: Google Pixel (Material 3 Expressive, default) or iOS 27 (Liquid Glass). Applies at once to every
+ * screen, the navigation bar, dialogs and controls; stored in the app settings.
+ */
+@Composable
+private fun DesignStylePicker() {
+    val style by Design.style.collectAsState()
+    SettingsGroup(stringResource(R.string.design_style), footer = stringResource(R.string.design_style_note)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StyleOption(DesignStyle.PIXEL, stringResource(R.string.design_pixel), stringResource(R.string.design_pixel_note), style == DesignStyle.PIXEL)
+            StyleOption(DesignStyle.IOS, stringResource(R.string.design_ios), stringResource(R.string.design_ios_note), style == DesignStyle.IOS)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.StyleOption(option: DesignStyle, title: String, note: String, selected: Boolean) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier.weight(1f).clip(shape)
+            .border(if (selected) 2.dp else 1.dp, if (selected) cs.primary else cs.outlineVariant, shape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = { Design.set(option) })
+            .padding(10.dp),
+    ) {
+        StylePreview(option, Modifier.fillMaxWidth().height(96.dp))
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (selected) Icons.Filled.CheckCircle else Icons.Outlined.Circle, null, Modifier.size(18.dp),
+                tint = if (selected) cs.primary else cs.onSurfaceVariant)
+            Spacer(Modifier.width(6.dp))
+            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, color = cs.onSurface)
+        }
+        Text(note, Modifier.padding(top = 2.dp, start = 24.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2)
+    }
+}
+
+/** Miniature of each style: tonal cards over a docked pill-indicator bar, or grouped cards over a floating glass bar. */
+@Composable
+private fun StylePreview(option: DesignStyle, modifier: Modifier) {
+    Canvas(modifier.clip(RoundedCornerShape(12.dp))) {
+        val w = size.width
+        val h = size.height
+        if (option == DesignStyle.PIXEL) {
+            drawRect(Color(0xFFF2EFE4))
+            drawRoundRect(Color(0xFFE2DECB), topLeft = Offset(w * 0.08f, h * 0.10f), size = Size(w * 0.84f, h * 0.22f), cornerRadius = CornerRadius(14f))
+            drawRoundRect(Color(0xFFE2DECB), topLeft = Offset(w * 0.08f, h * 0.38f), size = Size(w * 0.84f, h * 0.22f), cornerRadius = CornerRadius(14f))
+            drawRect(Color(0xFFE8E4D6), topLeft = Offset(0f, h * 0.74f), size = Size(w, h * 0.26f))
+            for (k in 0 until 4) {
+                val cx = w * (0.125f + k * 0.25f)
+                if (k == 0) drawRoundRect(Color(0xFFC8D49A), topLeft = Offset(cx - w * 0.08f, h * 0.79f), size = Size(w * 0.16f, h * 0.09f), cornerRadius = CornerRadius(h))
+                drawCircle(Color(0xFF55593F), radius = h * 0.022f, center = Offset(cx, h * 0.835f))
+            }
+        } else {
+            drawRect(Color(0xFFF2F2F7))
+            drawRoundRect(Color.White, topLeft = Offset(w * 0.08f, h * 0.10f), size = Size(w * 0.84f, h * 0.42f), cornerRadius = CornerRadius(16f))
+            drawLine(Color(0xFFD1D1D6), Offset(w * 0.14f, h * 0.31f), Offset(w * 0.92f, h * 0.31f), strokeWidth = 1.5f)
+            val bar = Size(w * 0.80f, h * 0.17f)
+            val at = Offset(w * 0.10f, h * 0.72f)
+            drawRoundRect(Color.Black.copy(alpha = 0.07f), topLeft = at + Offset(0f, 3f), size = bar, cornerRadius = CornerRadius(h))
+            drawRoundRect(Color.White.copy(alpha = 0.92f), topLeft = at, size = bar, cornerRadius = CornerRadius(h))
+            drawRoundRect(Color(0xFF007AFF).copy(alpha = 0.16f), topLeft = at + Offset(bar.width * 0.03f, bar.height * 0.14f),
+                size = Size(bar.width * 0.24f, bar.height * 0.72f), cornerRadius = CornerRadius(h))
+            for (k in 0 until 4) {
+                val cx = at.x + bar.width * (0.15f + k * 0.235f)
+                drawCircle(if (k == 0) Color(0xFF007AFF) else Color(0xFF8E8E93), radius = h * 0.022f, center = Offset(cx, at.y + bar.height / 2))
+            }
+        }
+    }
+}
 
 /** Poster API, subtitle APIs and the optional AI API; "Save and sync" writes them into every library's config file. */
 @Composable
@@ -171,9 +263,8 @@ private fun PlaybackPrefs() {
     var auto by remember { mutableStateOf(Prefs.autoSubtitles) }
     var boost by remember { mutableIntStateOf(Prefs.dialogueBoost) }
     var langs by remember { mutableStateOf(Prefs.subtitleLanguages) }
-    SectionHeader(stringResource(R.string.settings_playback))
     ListItem(headlineContent = { Text(stringResource(R.string.auto_subtitles)) }, supportingContent = { Text(stringResource(R.string.auto_subtitles_note)) },
-        trailingContent = { Switch(auto, { auto = it; Prefs.autoSubtitles = it }) })
+        trailingContent = { StyledSwitch(auto, { auto = it; Prefs.autoSubtitles = it }) })
     Text(stringResource(R.string.subtitle_languages), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium)
     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("zh-Hans" to R.string.lang_hans, "zh-Hant" to R.string.lang_hant, "zh-bi" to R.string.lang_bilingual, "en" to R.string.lang_en).forEach { (code, label) ->

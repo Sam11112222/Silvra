@@ -1,5 +1,17 @@
 package xyz.sam1112220.silvra
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import xyz.sam1112220.silvra.ui.GLASS_BAR_HEIGHT
+import xyz.sam1112220.silvra.ui.GlassTabBar
+import xyz.sam1112220.silvra.ui.LocalBottomInset
+import xyz.sam1112220.silvra.ui.isIos
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -86,19 +98,28 @@ private fun Root() {
     LaunchedEffect(Unit) { Repo.notices.collect { snackbar.showSnackbar(it) } }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
+    val ios = isIos()
+    val onTab = tabs.any { it.route == route }
+    val goTo: (String) -> Unit = { r -> nav.navigate(r) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (tabs.any { it.route == route }) NavigationBar {
+            // Pixel: Material 3 navigation bar with its pill indicator. iOS: the floating glass bar below, over the content.
+            if (onTab && !ios) NavigationBar {
                 tabs.forEach { t ->
-                    NavigationBarItem(selected = route == t.route, onClick = {
-                        nav.navigate(t.route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true }
-                    }, icon = { Icon(t.icon, null) }, label = { Text(stringResource(t.label)) })
+                    NavigationBarItem(selected = route == t.route, onClick = { goTo(t.route) },
+                        icon = { Icon(t.icon, null) }, label = { Text(stringResource(t.label)) })
                 }
             }
         },
     ) { pad ->
-        NavHost(nav, startDestination = "home", modifier = Modifier.padding(pad)) {
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val floating = ios && onTab
+        // Content runs under the floating glass bar; screens keep this much free space at the end of their lists.
+        val inset = if (floating) GLASS_BAR_HEIGHT + 24.dp + navBottom else 0.dp
+        Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalBottomInset provides inset) {
+        NavHost(nav, startDestination = "home", modifier = if (floating) Modifier.padding(top = pad.calculateTopPadding()) else Modifier.padding(pad)) {
             composable("home") { HomeScreen(open = { nav.navigate("detail/" + Uri.encode(it)) }) }
             composable("library") { BrowseScreen() }
             composable("search") { SearchScreen(open = { nav.navigate("detail/" + Uri.encode(it)) }) }
@@ -108,6 +129,14 @@ private fun Root() {
             composable("detail/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { b ->
                 DetailScreen(b.arguments?.getString("id").orEmpty(), back = { nav.popBackStack() })
             }
+        }
+        }
+        if (floating) GlassTabBar(
+            items = tabs.map { it.icon to stringResource(it.label) },
+            selected = tabs.indexOfFirst { it.route == route }.coerceAtLeast(0),
+            onSelect = { goTo(tabs[it].route) },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = 12.dp + navBottom),
+        )
         }
     }
 }
