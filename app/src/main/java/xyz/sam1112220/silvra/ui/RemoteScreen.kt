@@ -1,0 +1,467 @@
+package xyz.sam1112220.silvra.ui
+
+import androidx.compose.foundation.clickable
+import android.text.format.DateUtils
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Lan
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.graphics.Color
+import xyz.sam1112220.silvra.remote.ConnectResult
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Audiotrack
+import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Forward10
+import androidx.compose.material.icons.outlined.Forward30
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Replay10
+import androidx.compose.material.icons.outlined.Replay30
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.automirrored.outlined.VolumeDown
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import xyz.sam1112220.silvra.R
+import xyz.sam1112220.silvra.core.Positions
+import xyz.sam1112220.silvra.core.Silvra
+import xyz.sam1112220.silvra.core.remote.RpcException
+import xyz.sam1112220.silvra.data.Repo
+import xyz.sam1112220.silvra.remote.TvDevice
+import xyz.sam1112220.silvra.remote.TvRemote
+
+/**
+ * TV Remote (modelled on Kore for Kodi). Every app session starts at device selection: the saved "已配对设备"
+ * (most recently used first, one tap to connect), "配对新设备" (LAN scan, IP address, 6-digit code) at any time, and
+ * "切换设备" in the remote's top bar to go back here.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RemoteScreen() {
+    val current by TvRemote.current.collectAsState()
+    val saved by TvRemote.devices.collectAsState()
+    val found by TvRemote.discovered.collectAsState()
+    val connected by TvRemote.connected.collectAsState()
+    var pairNew by remember { mutableStateOf(false) }
+    var manual by remember { mutableStateOf<TvDevice?>(null) }
+    var manualOpen by remember { mutableStateOf(false) }
+    var pairing by remember { mutableStateOf<TvDevice?>(null) }
+    var connecting by remember { mutableStateOf<TvDevice?>(null) }
+    var failure by remember { mutableStateOf<Pair<TvDevice, String>?>(null) }
+    var renaming by remember { mutableStateOf<TvDevice?>(null) }
+    val scope = rememberCoroutineScope()
+    val c = LocalContext.current
+
+    DisposableEffect(Unit) {
+        TvRemote.startDiscovery()
+        onDispose { TvRemote.stopDiscovery() }
+    }
+
+    /** Asks the TV for a pairing code and opens the code dialog. */
+    fun startPairing(d: TvDevice) {
+        scope.launch {
+            val err = withContext(Dispatchers.IO) { try { TvRemote.requestCode(d); null } catch (t: Throwable) { message(c, t) } }
+            if (err == null) pairing = d else failure = d to err
+        }
+    }
+
+    /** Connects to a saved TV; on success the remote pad opens, otherwise a clear message with next steps. */
+    fun connect(d: TvDevice) {
+        if (connecting != null) return
+        connecting = d
+        scope.launch {
+            val r = try { TvRemote.connect(d) } catch (t: Throwable) { ConnectResult.Unreachable(d) }
+            connecting = null
+            when (r) {
+                is ConnectResult.Connected -> {}
+                is ConnectResult.NeedsPairing -> startPairing(r.device)
+                is ConnectResult.Unreachable -> failure = d to c.getString(R.string.remote_err_offline, d.displayName, "${d.host}:${d.port}")
+                is ConnectResult.OtherTv -> failure = d to c.getString(R.string.remote_err_other_tv, "${d.host}:${d.port}", r.other, d.displayName)
+            }
+        }
+    }
+
+    /** A TV picked from the network scan: already paired ones connect, new ones start pairing. */
+    fun chooseFound(d: TvDevice) {
+        pairNew = false
+        val known = saved.firstOrNull { it.id == d.id }
+        if (known?.token != null) connect(known.copy(host = d.host, port = d.port)) else startPairing(d)
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        val tv = current
+        if (tv != null) {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(tv.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(if (connected) R.string.remote_connected else R.string.remote_connecting), style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                actions = {
+                    TextButton(onClick = { TvRemote.disconnect() }) {
+                        Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.remote_switch_device))
+                    }
+                },
+            )
+            Panel()
+        } else {
+            TopAppBar(title = { Text(stringResource(R.string.remote_pick_tv)) })
+            DeviceSelection(saved, connecting, onConnect = ::connect, onPairNew = { pairNew = true },
+                onRename = { renaming = it }, onEdit = { manual = it; manualOpen = true }, onRepair = ::startPairing)
+        }
+    }
+
+    if (pairNew) PairNewSheet(saved, found, onDismiss = { pairNew = false }, onChoose = ::chooseFound,
+        onManual = { pairNew = false; manual = null; manualOpen = true })
+    if (manualOpen) ManualDialog(manual, onDismiss = { manualOpen = false }) { d ->
+        manualOpen = false
+        val known = saved.firstOrNull { it.id == d.id }
+        // Same TV at a new address: keep its pairing; otherwise it is a new TV to pair.
+        if (known?.token != null) connect(TvRemote.save(known.copy(host = d.host, port = d.port))) else startPairing(d)
+    }
+    connecting?.let { d ->
+        AlertDialog(onDismissRequest = {}, title = { Text(d.displayName) },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Text(stringResource(R.string.remote_connecting_dots))
+                }
+            },
+            confirmButton = {})
+    }
+    failure?.let { (d, text) ->
+        val isSaved = saved.any { it.id == d.id }
+        AlertDialog(onDismissRequest = { failure = null }, title = { Text(stringResource(R.string.remote_connect_failed_title)) },
+            text = { Text(text) },
+            confirmButton = { TextButton(onClick = { failure = null; if (isSaved) connect(d) else startPairing(d) }) { Text(stringResource(R.string.remote_retry)) } },
+            dismissButton = {
+                Row {
+                    if (isSaved) TextButton(onClick = { failure = null; manual = d; manualOpen = true }) { Text(stringResource(R.string.remote_edit_address)) }
+                    if (isSaved) TextButton(onClick = { failure = null; startPairing(d) }) { Text(stringResource(R.string.remote_repair)) }
+                    TextButton(onClick = { failure = null }) { Text(stringResource(R.string.cancel)) }
+                }
+            })
+    }
+    renaming?.let { d ->
+        var name by remember(d.id) { mutableStateOf(d.displayName) }
+        AlertDialog(onDismissRequest = { renaming = null }, title = { Text(stringResource(R.string.remote_rename_title)) },
+            text = { Field(stringResource(R.string.remote_name), name, { name = it }, hint = d.name) },
+            confirmButton = { TextButton(onClick = { TvRemote.rename(d, if (name.trim() == d.name) "" else name); renaming = null }) { Text(stringResource(R.string.remote_save)) } },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text(stringResource(R.string.cancel)) } })
+    }
+    pairing?.let { d ->
+        var code by remember(d.id) { mutableStateOf("") }
+        var busy by remember(d.id) { mutableStateOf(false) }
+        AlertDialog(onDismissRequest = { if (!busy) pairing = null }, title = { Text(stringResource(R.string.remote_pair_title)) },
+            text = { Column { Text(stringResource(R.string.remote_pair_text)); Field(stringResource(R.string.remote_code), code, { code = it.filter(Char::isDigit).take(6) }, number = true) } },
+            confirmButton = {
+                TextButton(enabled = code.length == 6 && !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { try { TvRemote.pair(d, code) } catch (t: Throwable) { Repo.notice(message(c, t)); null } }
+                        busy = false
+                        if (r != null) { pairing = null; connect(r) }
+                    }
+                }) { Text(stringResource(R.string.remote_pair)) }
+            },
+            dismissButton = { TextButton(onClick = { pairing = null }) { Text(stringResource(R.string.cancel)) } })
+    }
+}
+
+fun message(c: android.content.Context, t: Throwable): String = when (t) {
+    is RpcException -> castMessage(c, t)
+    else -> c.getString(R.string.remote_unreachable)
+}
+
+/** Device selection: "配对新设备" and the saved TVs, most recently used first. */
+@Composable
+private fun DeviceSelection(
+    saved: List<TvDevice>, connecting: TvDevice?, onConnect: (TvDevice) -> Unit, onPairNew: () -> Unit,
+    onRename: (TvDevice) -> Unit, onEdit: (TvDevice) -> Unit, onRepair: (TvDevice) -> Unit,
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Button(onClick = onPairNew, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.remote_pair_new))
+        }
+        SectionHeader(stringResource(R.string.remote_paired_devices))
+        if (saved.isEmpty()) Text(stringResource(R.string.remote_none_paired), Modifier.padding(horizontal = 16.dp),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        saved.forEach { d ->
+            SavedDeviceCard(d, busy = connecting?.id == d.id, enabled = connecting == null, onConnect = { onConnect(d) },
+                onRename = { onRename(d) }, onEdit = { onEdit(d) }, onRepair = { onRepair(d) }, onForget = { TvRemote.forget(d) })
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** One saved TV: tap to connect, ⋮ or long-press for rename / edit address / pair again / unpair. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SavedDeviceCard(
+    d: TvDevice, busy: Boolean, enabled: Boolean, onConnect: () -> Unit,
+    onRename: () -> Unit, onEdit: () -> Unit, onRepair: () -> Unit, onForget: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    var confirmForget by remember { mutableStateOf(false) }
+    val c = LocalContext.current
+    Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+        ElevatedCard(Modifier.fillMaxWidth().combinedClickable(enabled = enabled, onClick = onConnect, onLongClick = { menu = true })) {
+            ListItem(
+                headlineContent = { Text(d.displayName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = {
+                    Text("${d.host}:${d.port}  ·  " + if (d.lastUsedAt > 0) c.getString(R.string.remote_last_used,
+                        DateUtils.getRelativeTimeSpanString(d.lastUsedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)) else c.getString(R.string.remote_never_used))
+                },
+                leadingContent = { Icon(Icons.Outlined.Tv, null, tint = MaterialTheme.colorScheme.primary) },
+                trailingContent = {
+                    if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    else IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.remote_more)) }
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            )
+        }
+        DropdownMenu(menu, { menu = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.remote_rename)) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; onRename() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.remote_edit_address)) }, leadingIcon = { Icon(Icons.Outlined.Lan, null) }, onClick = { menu = false; onEdit() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.remote_repair)) }, leadingIcon = { Icon(Icons.Outlined.Link, null) }, onClick = { menu = false; onRepair() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.remote_unpair)) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; confirmForget = true })
+        }
+    }
+    if (confirmForget) AlertDialog(onDismissRequest = { confirmForget = false }, title = { Text(stringResource(R.string.remote_unpair)) },
+        text = { Text(stringResource(R.string.remote_unpair_text, d.displayName)) },
+        confirmButton = { TextButton(onClick = { confirmForget = false; onForget() }) { Text(stringResource(R.string.remote_unpair)) } },
+        dismissButton = { TextButton(onClick = { confirmForget = false }) { Text(stringResource(R.string.cancel)) } })
+}
+
+/** "配对新设备": TVs found on this network (LAN scan) and adding one by IP address. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PairNewSheet(saved: List<TvDevice>, found: List<TvDevice>, onDismiss: () -> Unit, onChoose: (TvDevice) -> Unit, onManual: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            Text(stringResource(R.string.remote_pair_new), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
+            SectionHeader(stringResource(R.string.remote_found))
+            if (found.isEmpty()) Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.remote_searching_hint), style = MaterialTheme.typography.bodyMedium)
+            }
+            found.forEach { d ->
+                val paired = saved.any { it.id == d.id && it.token != null }
+                ListItem(headlineContent = { Text(d.name) },
+                    supportingContent = { Text("${d.host}:${d.port}" + (if (d.version.isNotEmpty()) " · ${d.version}" else "") + if (paired) " · " + stringResource(R.string.remote_already_paired) else "") },
+                    leadingContent = { Icon(Icons.Outlined.Tv, null) }, modifier = Modifier.clickable { onChoose(d) })
+            }
+            TextButton(onClick = onManual, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                Icon(Icons.Outlined.Lan, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.remote_add_manual))
+            }
+        }
+    }
+}
+
+/** IP address + port, tested before anything is saved; prefilled when editing a saved TV's address. */
+@Composable
+private fun ManualDialog(edit: TvDevice?, onDismiss: () -> Unit, onFound: (TvDevice) -> Unit) {
+    var host by remember { mutableStateOf(edit?.host ?: "") }
+    var port by remember { mutableStateOf((edit?.port ?: Silvra.REMOTE_DEFAULT_PORT).toString()) }
+    var result by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val c = LocalContext.current
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(if (edit != null) R.string.remote_edit_address else R.string.remote_add_manual)) },
+        text = {
+            Column {
+                Field(stringResource(R.string.remote_ip), host, { host = it }, hint = "192.168.1.30")
+                Field(stringResource(R.string.remote_port), port, { port = it.filter(Char::isDigit).take(5) }, number = true)
+                result?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && host.isNotBlank(), onClick = {
+                busy = true
+                scope.launch {
+                    val d = withContext(Dispatchers.IO) { try { TvRemote.test(host, port.toIntOrNull() ?: Silvra.REMOTE_DEFAULT_PORT) } catch (t: Throwable) { result = message(c, t); null } }
+                    busy = false
+                    d?.let(onFound)
+                }
+            }) { Text(stringResource(if (busy) R.string.testing else R.string.remote_test)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
+}
+
+@Composable
+private fun Panel() {
+    val now by TvRemote.now.collectAsState()
+    val c = LocalContext.current
+    var scrub by remember { mutableStateOf<Float?>(null) }
+    var audioMenu by remember { mutableStateOf(false) }
+    var subMenu by remember { mutableStateOf(false) }
+    val err: (Throwable) -> Unit = { Repo.notice(message(c, it)) }
+    // Polling fallback while the WebSocket is down (Kore's model).
+    LaunchedEffect(Unit) { while (true) { if (!TvRemote.connected.value) withContext(Dispatchers.IO) { TvRemote.refreshState() }; delay(2000) } }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text(if (now.active) now.title else stringResource(R.string.remote_idle), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                now.label?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                if (now.active) {
+                    val total = now.total.coerceAtLeast(1)
+                    Slider(value = scrub ?: (now.time.toFloat() / total).coerceIn(0f, 1f), onValueChange = { scrub = it },
+                        onValueChangeFinished = { scrub?.let { TvRemote.send("Player.Seek", JSONObject().put("playerid", 1).put("value", JSONObject().put("percentage", it * 100.0)), err) }; scrub = null })
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(Positions.format(scrub?.let { (it * total).toLong() } ?: now.time), style = MaterialTheme.typography.bodySmall)
+                        Text(Positions.format(now.total), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(Icons.Outlined.SkipPrevious, R.string.remote_previous) { TvRemote.send("Player.GoTo", JSONObject().put("playerid", 1).put("to", "previous"), err) }
+            RoundButton(Icons.Outlined.Replay30, R.string.remote_back30) { seek(-30, err) }
+            RoundButton(Icons.Outlined.Replay10, R.string.remote_back10) { seek(-10, err) }
+            FilledIconButton(onClick = { TvRemote.send("Player.PlayPause", JSONObject().put("playerid", 1).put("play", "toggle"), err) }, Modifier.size(64.dp)) {
+                Icon(if (now.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, stringResource(R.string.remote_play_pause), Modifier.size(36.dp))
+            }
+            RoundButton(Icons.Outlined.Forward10, R.string.remote_fwd10) { seek(10, err) }
+            RoundButton(Icons.Outlined.Forward30, R.string.remote_fwd30) { seek(30, err) }
+            RoundButton(Icons.Outlined.SkipNext, R.string.remote_next) { TvRemote.send("Player.GoTo", JSONObject().put("playerid", 1).put("to", "next"), err) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(Icons.Outlined.Stop, R.string.remote_stop) { TvRemote.send("Player.Stop", JSONObject().put("playerid", 1), err) }
+            Box {
+                RoundButton(Icons.Outlined.Audiotrack, R.string.remote_audio) { audioMenu = true }
+                DropdownMenu(audioMenu, { audioMenu = false }) {
+                    if (now.audio.isEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.remote_no_tracks)) }, onClick = { audioMenu = false })
+                    now.audio.forEach { (i, name) ->
+                        DropdownMenuItem(text = { Text((if (i == now.currentAudio) "✓ " else "") + name) }, onClick = {
+                            audioMenu = false; TvRemote.send("Player.SetAudioStream", JSONObject().put("playerid", 1).put("stream", i), err)
+                        })
+                    }
+                }
+            }
+            Box {
+                RoundButton(Icons.Outlined.ClosedCaption, R.string.remote_subtitles) { subMenu = true }
+                DropdownMenu(subMenu, { subMenu = false }) {
+                    DropdownMenuItem(text = { Text((if (!now.subtitlesOn) "✓ " else "") + stringResource(R.string.off)) }, onClick = {
+                        subMenu = false; TvRemote.send("Player.SetSubtitle", JSONObject().put("playerid", 1).put("subtitle", "off"), err)
+                    })
+                    now.subtitles.forEach { (i, name) ->
+                        DropdownMenuItem(text = { Text((if (now.subtitlesOn && i == now.currentSubtitle) "✓ " else "") + name) }, onClick = {
+                            subMenu = false; TvRemote.send("Player.SetSubtitle", JSONObject().put("playerid", 1).put("subtitle", i).put("enable", true), err)
+                        })
+                    }
+                }
+            }
+            RoundButton(Icons.AutoMirrored.Outlined.VolumeDown, R.string.remote_volume_down) { TvRemote.send("Application.SetVolume", JSONObject().put("volume", "decrement"), err) }
+            RoundButton(if (now.muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp, R.string.remote_mute) {
+                TvRemote.send("Application.SetMute", JSONObject().put("mute", "toggle"), err)
+            }
+            RoundButton(Icons.AutoMirrored.Outlined.VolumeUp, R.string.remote_volume_up) { TvRemote.send("Application.SetVolume", JSONObject().put("volume", "increment"), err) }
+        }
+        if (now.volume >= 0) Text(stringResource(R.string.remote_volume, now.volume), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(16.dp))
+        // Directional pad
+        RoundButton(Icons.Outlined.KeyboardArrowUp, R.string.remote_up, 64) { TvRemote.send("Input.Up", onError = err) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RoundButton(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, R.string.remote_left, 64) { TvRemote.send("Input.Left", onError = err) }
+            FilledIconButton(onClick = { TvRemote.send("Input.Select", onError = err) }, Modifier.size(80.dp), shape = CircleShape) { Text(stringResource(R.string.ok), style = MaterialTheme.typography.titleMedium) }
+            RoundButton(Icons.AutoMirrored.Outlined.KeyboardArrowRight, R.string.remote_right, 64) { TvRemote.send("Input.Right", onError = err) }
+        }
+        RoundButton(Icons.Outlined.KeyboardArrowDown, R.string.remote_down, 64) { TvRemote.send("Input.Down", onError = err) }
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            RoundButton(Icons.AutoMirrored.Outlined.ArrowBack, R.string.remote_back) { TvRemote.send("Input.Back", onError = err) }
+            RoundButton(Icons.Outlined.Home, R.string.remote_home) { TvRemote.send("Input.Home", onError = err) }
+            RoundButton(Icons.Outlined.Menu, R.string.remote_menu) { TvRemote.send("Input.ContextMenu", onError = err) }
+            RoundButton(Icons.Outlined.Info, R.string.remote_info) { TvRemote.send("Input.Info", onError = err) }
+        }
+        Spacer(Modifier.width(8.dp))
+    }
+}
+
+private fun seek(seconds: Int, err: (Throwable) -> Unit) =
+    TvRemote.send("Player.Seek", JSONObject().put("playerid", 1).put("value", JSONObject().put("seconds", seconds)), err)
+
+@Composable
+private fun RoundButton(icon: ImageVector, label: Int, size: Int = 48, onClick: () -> Unit) {
+    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(size.dp)) { Icon(icon, stringResource(label)) }
+}
