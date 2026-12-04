@@ -117,7 +117,7 @@ class PlayerActivity : ComponentActivity(), PlayerController.Host {
         }
         container = FrameLayout(this)
         controller = PlayerController(this, EngineOptions(ffmpegAudio = true, passthrough = false, downmix = true, dialogueBoost = Prefs.dialogueBoost),
-            softwareAllowed = true, forceSoftware = false, userAgent = Repo.userAgent, host = this)
+            softwareAllowed = true, forceSoftware = false, userAgent = Repo.userAgent, host = this, accelThreads = Prefs.accelThreadCount)
         val m = intent.getStringExtra(EXTRA_ITEM)?.let { Repo.find(it) }
         if (m != null) {
             item = m

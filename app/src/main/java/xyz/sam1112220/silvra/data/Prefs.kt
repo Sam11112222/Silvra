@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import xyz.sam1112220.silvra.core.config.LibraryConfig
+import xyz.sam1112220.silvra.core.player.Accelerator
 import xyz.sam1112220.silvra.core.player.StereoDownmixProcessor
 
 /**
@@ -44,6 +45,19 @@ object Prefs {
     var dialogueBoost: Int
         get() = p.getInt("dialogue_boost", StereoDownmixProcessor.BOOST_LOW)
         set(v) = p.edit().putInt("dialogue_boost", v).apply()
+
+    /** 多线程下载加速 for online http(s) videos: off by default. */
+    var accelEnabled: Boolean
+        get() = p.getBoolean("accel_on", false)
+        set(v) = p.edit().putBoolean("accel_on", v).apply()
+
+    /** 并发线程数 (1-64) used when [accelEnabled]. */
+    var accelThreads: Int
+        get() = p.getInt("accel_threads", Accelerator.DEFAULT_THREADS).coerceIn(Accelerator.MIN_THREADS, Accelerator.MAX_THREADS)
+        set(v) = p.edit().putInt("accel_threads", v.coerceIn(Accelerator.MIN_THREADS, Accelerator.MAX_THREADS)).apply()
+
+    /** Connections for the player: 0 when acceleration is off (the loopback proxy is then bypassed entirely). */
+    val accelThreadCount: Int get() = if (accelEnabled) accelThreads else 0
 
     var lastDeviceId: String by str("last_device")
     /** 软件设计风格: "pixel" (default) or "ios". */

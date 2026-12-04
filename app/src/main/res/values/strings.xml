@@ -340,4 +340,12 @@
     <string name="design_pixel_note">Material 3 Expressive · default</string>
     <string name="design_ios">iOS 27 style</string>
     <string name="design_ios_note">Apple Liquid Glass</string>
+    <string name="accel_title">Multi-threaded playback acceleration</string>
+    <string name="accel_switch">Multi-threaded download acceleration</string>
+    <string name="accel_switch_note">Fetches online videos over several connections at once, like a download manager</string>
+    <string name="accel_threads">Concurrent threads</string>
+    <string name="accel_threads_value">%1$d threads</string>
+    <string name="accel_custom">Custom</string>
+    <string name="accel_plan">%1$d MB chunks · %2$d connections · read-ahead up to %3$d MB</string>
+    <string name="accel_note">Only applies to online HTTP/HTTPS direct links (SMB is skipped automatically). Too many threads can load the server or trigger rate limiting, so adjust as needed.</string>
 </resources>

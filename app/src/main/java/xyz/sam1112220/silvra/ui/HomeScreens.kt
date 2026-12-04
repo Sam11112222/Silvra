@@ -81,23 +81,24 @@ import xyz.sam1112220.silvra.remote.TvRemote
 fun HomeScreen(open: (String) -> Unit) {
     val state by Repo.state.collectAsState()
     val c = LocalContext.current
-    Column(Modifier.fillMaxSize()) {
+    GlassScreen(topBar = {
         StyledTopBar(title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold) }, actions = {
             if (state.syncing) CircularProgressIndicator(Modifier.size(22.dp).padding(end = 4.dp), strokeWidth = 2.dp)
             else IconButton(onClick = { Repo.refresh() }) { Icon(Icons.Outlined.Refresh, stringResource(R.string.sync_now)) }
         })
-        if (state.syncing) state.progress?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        if (state.syncing) state.progress?.let { Text(it, Modifier.padding(horizontal = 16.dp).padding(bottom = if (isIos()) 6.dp else 0.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }) {
         val items = state.items
         if (items.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(if (state.syncing) R.string.syncing else if (Repo.sources().isEmpty()) R.string.empty_no_sources else R.string.empty_no_videos),
                     style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            return
+            return@GlassScreen
         }
         val continueWatching = items.filter { m -> m.files.any { Positions.get(c, it.url) > 0 } }
             .sortedByDescending { m -> m.files.maxOf { Positions.lastPlayed(c, it.url) } }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = LocalTopInset.current, bottom = 24.dp + LocalBottomInset.current)) {
             if (continueWatching.isNotEmpty()) {
                 item { SectionHeader(stringResource(R.string.row_continue)) }
                 item { PosterRow(continueWatching, open, progress = { m -> m.files.maxOf { Positions.progress(c, it.url) } }) }
@@ -170,10 +171,11 @@ fun DetailScreen(id: String, back: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    GlassScreen(topBar = {
         StyledTopBar(title = { Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) } })
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    }) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = LocalTopInset.current, bottom = 24.dp + LocalBottomInset.current)) {
             item {
                 Row(Modifier.padding(16.dp)) {
                     Poster(m, 120.dp, onClick = {})
@@ -220,13 +222,13 @@ fun DetailScreen(id: String, back: () -> Unit) {
         }
     }
     askSmb?.let { index ->
-        AlertDialog(onDismissRequest = { askSmb = null }, title = { Text(stringResource(R.string.cast_smb_title)) },
+        StyledAlertDialog(onDismissRequest = { askSmb = null }, title = { Text(stringResource(R.string.cast_smb_title)) },
             text = { Text(stringResource(R.string.cast_smb_text)) },
             confirmButton = { TextButton(onClick = { askSmb = null; cast(index, Cast.SmbMode.PHONE_PROXY) }) { Text(stringResource(R.string.cast_via_phone)) } },
             dismissButton = { TextButton(onClick = { askSmb = null; cast(index, Cast.SmbMode.SEND_CREDENTIALS) }) { Text(stringResource(R.string.cast_send_login)) } })
     }
     castError?.let { e ->
-        AlertDialog(onDismissRequest = { castError = null }, title = { Text(stringResource(R.string.cast_play_on_tv)) }, text = { Text(e) },
+        StyledAlertDialog(onDismissRequest = { castError = null }, title = { Text(stringResource(R.string.cast_play_on_tv)) }, text = { Text(e) },
             confirmButton = { TextButton(onClick = { castError = null }) { Text(stringResource(R.string.ok)) } })
     }
 }
@@ -261,10 +263,12 @@ fun SearchScreen(open: (String) -> Unit) {
             server = withContext(Dispatchers.IO) { Repo.searchAList(q) }
         }
     }
-    Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(value = q, onValueChange = { q = it }, singleLine = true, placeholder = { Text(stringResource(R.string.search_hint)) },
+    GlassScreen(floatingBar = true, topBar = {
+        if (isIos()) GlassSearchField(q, { q = it }, stringResource(R.string.search_hint))
+        else OutlinedTextField(value = q, onValueChange = { q = it }, singleLine = true, placeholder = { Text(stringResource(R.string.search_hint)) },
             modifier = Modifier.fillMaxWidth().padding(16.dp))
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomInset.current)) {
+    }) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = LocalTopInset.current, bottom = LocalBottomInset.current)) {
             items(local, key = { "l" + it.item!!.id }) { h ->
                 ListItem(headlineContent = { Text(h.title) }, supportingContent = { Text(h.subtitle) },
                     leadingContent = { Box(Modifier.width(48.dp)) { Poster(h.item!!, 48.dp, onClick = { open(h.item.id) }) } },

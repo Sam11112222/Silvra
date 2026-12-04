@@ -27,6 +27,17 @@ updater). The same module lives in the Silvra-TV repository too; keep the two co
   server-side search when its index is on.
 - **Player**: Media3 + Jellyfin FFmpeg audio (DTS, DTS-HD MA, TrueHD, AC3, E-AC3, MLP, FLAC, Opus), LibVLC for software
   video (MPEG-2…), stereo downmix with loudness levelling and dialogue boost, live audio/subtitle switching.
+- **Multi-threaded download acceleration** (Settings → Multi-threaded playback acceleration, off by default): like a
+  download manager, online HTTP/HTTPS videos (including AList `/d/` links and cloud-drive direct links) are fetched over
+  2–64 connections at once. A local 127.0.0.1 proxy probes with `Range: bytes=0-0` and plays directly when the server
+  cannot serve ranges or the file is small; each thread uses its own HTTP/1.1 connection, 1–2 MB chunks are handed to
+  the player in order, read-ahead is capped at 32–64 MB (by heap), seeks cancel the old requests, and 429 / 503 /
+  timeouts back off exponentially. SMB and local files never go through it. Very high thread counts can load the
+  server or trigger rate limiting.
+- **App design style** (Settings → App design style): Google Pixel (Material 3, default) or iOS 27 Liquid Glass
+  (live-blurred floating tab bar and top bars, optical rim light, ambient glow, glass remote keys with spring
+  physics, glass dialogs). Real blur on Android 12+ (Haze / RenderEffect), translucent glass before that, an AGSL
+  lens sheen on Android 13+. Switches instantly.
 - **Subtitles**: sidecar files next to the video first; then OpenSubtitles (file hash, title, season/episode) and
   Assrt/射手; filters for 简体 / 繁體 / 双语 / English; ranking by hash match, episode match, language, release name,
   format and popularity; automatic best match; one-tap download to cache and optional save next to the video;

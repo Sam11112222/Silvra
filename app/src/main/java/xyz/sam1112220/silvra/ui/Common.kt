@@ -1,5 +1,6 @@
 package xyz.sam1112220.silvra.ui
 
+import androidx.compose.foundation.layout.Spacer
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -136,7 +137,7 @@ fun SourceEditorDialog(source: SourceConfig?, type: SourceConfig.Type, onDismiss
     var result by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val c = LocalContext.current
-    AlertDialog(
+    StyledAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (type == SourceConfig.Type.SMB) R.string.source_smb else R.string.source_alist)) },
         text = {
@@ -207,16 +208,23 @@ fun SourceEditorDialog(source: SourceConfig?, type: SourceConfig.Type, onDismiss
 fun AboutCard() {
     val c = LocalContext.current
     val version = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName } catch (t: Throwable) { BuildConfig.VERSION_NAME }
-    // Pixel: tonal secondary card. iOS: an inset grouped card like the rest of Settings.
-    Card(Modifier.fillMaxWidth().padding(16.dp), shape = if (isIos()) RoundedCornerShape(12.dp) else CardDefaults.shape,
-        colors = CardDefaults.cardColors(containerColor = if (isIos()) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.secondaryContainer)) {
-        Column(Modifier.padding(vertical = 8.dp)) {
-            ListItem(headlineContent = { Text(stringResource(R.string.app_name) + "  " + version, fontWeight = FontWeight.SemiBold) },
-                supportingContent = { Text(stringResource(R.string.about_developer, Silvra.DEVELOPER)) },
-                leadingContent = { Icon(Icons.Outlined.Info, null) })
-            LinkRow(stringResource(R.string.about_blog), Silvra.BLOG_URL, Silvra.BLOG_URL)
-            LinkRow(stringResource(R.string.about_bilibili), Silvra.BILIBILI_LABEL, Silvra.BILIBILI_URL)
-        }
+    val rows: @Composable () -> Unit = {
+        ListItem(headlineContent = { Text(stringResource(R.string.app_name) + "  " + version, fontWeight = FontWeight.SemiBold) },
+            supportingContent = { Text(stringResource(R.string.about_developer, Silvra.DEVELOPER)) },
+            leadingContent = { Icon(Icons.Outlined.Info, null) })
+        GroupDivider(56.dp)
+        LinkRow(stringResource(R.string.about_blog), Silvra.BLOG_URL, Silvra.BLOG_URL)
+        GroupDivider(56.dp)
+        LinkRow(stringResource(R.string.about_bilibili), Silvra.BILIBILI_LABEL, Silvra.BILIBILI_URL)
+    }
+    // Pixel: tonal secondary card. iOS: a Liquid Glass group like the rest of Settings.
+    if (isIos()) {
+        SettingsGroup(null) { rows() }
+        Spacer(Modifier.height(16.dp))
+        return
+    }
+    Card(Modifier.fillMaxWidth().padding(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(vertical = 8.dp)) { rows() }
     }
 }
 

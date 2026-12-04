@@ -171,8 +171,8 @@ fun RemoteScreen() {
         if (known?.token != null) connect(known.copy(host = d.host, port = d.port)) else startPairing(d)
     }
 
-    Column(Modifier.fillMaxSize()) {
-        val tv = current
+    val tv = current
+    GlassScreen(ambient = true, topBar = {
         if (tv != null) {
             StyledTopBar(
                 title = {
@@ -189,12 +189,13 @@ fun RemoteScreen() {
                     }
                 },
             )
-            Panel()
         } else {
             StyledTopBar(title = { Text(stringResource(R.string.remote_pick_tv)) })
-            DeviceSelection(saved, connecting, onConnect = ::connect, onPairNew = { pairNew = true },
-                onRename = { renaming = it }, onEdit = { manual = it; manualOpen = true }, onRepair = ::startPairing)
         }
+    }) {
+        if (tv != null) Panel()
+        else DeviceSelection(saved, connecting, onConnect = ::connect, onPairNew = { pairNew = true },
+            onRename = { renaming = it }, onEdit = { manual = it; manualOpen = true }, onRepair = ::startPairing)
     }
 
     if (pairNew) PairNewSheet(saved, found, onDismiss = { pairNew = false }, onChoose = ::chooseFound,
@@ -206,7 +207,7 @@ fun RemoteScreen() {
         if (known?.token != null) connect(TvRemote.save(known.copy(host = d.host, port = d.port))) else startPairing(d)
     }
     connecting?.let { d ->
-        AlertDialog(onDismissRequest = {}, title = { Text(d.displayName) },
+        StyledAlertDialog(onDismissRequest = {}, title = { Text(d.displayName) },
             text = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
@@ -218,7 +219,7 @@ fun RemoteScreen() {
     }
     failure?.let { (d, text) ->
         val isSaved = saved.any { it.id == d.id }
-        AlertDialog(onDismissRequest = { failure = null }, title = { Text(stringResource(R.string.remote_connect_failed_title)) },
+        StyledAlertDialog(onDismissRequest = { failure = null }, title = { Text(stringResource(R.string.remote_connect_failed_title)) },
             text = { Text(text) },
             confirmButton = { TextButton(onClick = { failure = null; if (isSaved) connect(d) else startPairing(d) }) { Text(stringResource(R.string.remote_retry)) } },
             dismissButton = {
@@ -231,7 +232,7 @@ fun RemoteScreen() {
     }
     renaming?.let { d ->
         var name by remember(d.id) { mutableStateOf(d.displayName) }
-        AlertDialog(onDismissRequest = { renaming = null }, title = { Text(stringResource(R.string.remote_rename_title)) },
+        StyledAlertDialog(onDismissRequest = { renaming = null }, title = { Text(stringResource(R.string.remote_rename_title)) },
             text = { Field(stringResource(R.string.remote_name), name, { name = it }, hint = d.name) },
             confirmButton = { TextButton(onClick = { TvRemote.rename(d, if (name.trim() == d.name) "" else name); renaming = null }) { Text(stringResource(R.string.remote_save)) } },
             dismissButton = { TextButton(onClick = { renaming = null }) { Text(stringResource(R.string.cancel)) } })
@@ -239,7 +240,7 @@ fun RemoteScreen() {
     pairing?.let { d ->
         var code by remember(d.id) { mutableStateOf("") }
         var busy by remember(d.id) { mutableStateOf(false) }
-        AlertDialog(onDismissRequest = { if (!busy) pairing = null }, title = { Text(stringResource(R.string.remote_pair_title)) },
+        StyledAlertDialog(onDismissRequest = { if (!busy) pairing = null }, title = { Text(stringResource(R.string.remote_pair_title)) },
             text = { Column { Text(stringResource(R.string.remote_pair_text)); Field(stringResource(R.string.remote_code), code, { code = it.filter(Char::isDigit).take(6) }, number = true) } },
             confirmButton = {
                 TextButton(enabled = code.length == 6 && !busy, onClick = {
@@ -267,7 +268,9 @@ private fun DeviceSelection(
     onRename: (TvDevice) -> Unit, onEdit: (TvDevice) -> Unit, onRepair: (TvDevice) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Button(onClick = onPairNew, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+        Spacer(Modifier.height(LocalTopInset.current))
+        if (isIos()) CapsuleButton(Icons.Outlined.Add, stringResource(R.string.remote_pair_new), Modifier.fillMaxWidth().padding(16.dp), onPairNew)
+        else Button(onClick = onPairNew, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.remote_pair_new))
@@ -294,7 +297,13 @@ private fun SavedDeviceCard(
     var confirmForget by remember { mutableStateOf(false) }
     val c = LocalContext.current
     Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-        ElevatedCard(Modifier.fillMaxWidth().combinedClickable(enabled = enabled, onClick = onConnect, onLongClick = { menu = true })) {
+        // Pixel: elevated Material card. iOS: a Liquid Glass card over the ambient light.
+        val card: @Composable (@Composable () -> Unit) -> Unit = { body ->
+            if (isIos()) Box(Modifier.fillMaxWidth().liquidGlassSurface(RoundedCornerShape(22.dp), elevation = 6.dp)
+                .combinedClickable(enabled = enabled, onClick = onConnect, onLongClick = { menu = true })) { body() }
+            else ElevatedCard(Modifier.fillMaxWidth().combinedClickable(enabled = enabled, onClick = onConnect, onLongClick = { menu = true })) { body() }
+        }
+        card {
             ListItem(
                 headlineContent = { Text(d.displayName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = {
@@ -316,7 +325,7 @@ private fun SavedDeviceCard(
             DropdownMenuItem(text = { Text(stringResource(R.string.remote_unpair)) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; confirmForget = true })
         }
     }
-    if (confirmForget) AlertDialog(onDismissRequest = { confirmForget = false }, title = { Text(stringResource(R.string.remote_unpair)) },
+    if (confirmForget) StyledAlertDialog(onDismissRequest = { confirmForget = false }, title = { Text(stringResource(R.string.remote_unpair)) },
         text = { Text(stringResource(R.string.remote_unpair_text, d.displayName)) },
         confirmButton = { TextButton(onClick = { confirmForget = false; onForget() }) { Text(stringResource(R.string.remote_unpair)) } },
         dismissButton = { TextButton(onClick = { confirmForget = false }) { Text(stringResource(R.string.cancel)) } })
@@ -326,9 +335,7 @@ private fun SavedDeviceCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PairNewSheet(saved: List<TvDevice>, found: List<TvDevice>, onDismiss: () -> Unit, onChoose: (TvDevice) -> Unit, onManual: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss,
-        // iOS: translucent glass sheet; Pixel: the standard tonal sheet.
-        containerColor = if (isIos()) MaterialTheme.colorScheme.surface.copy(alpha = 0.94f) else androidx.compose.material3.BottomSheetDefaults.ContainerColor) {
+    StyledBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             Text(stringResource(R.string.remote_pair_new), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
             SectionHeader(stringResource(R.string.remote_found))
@@ -361,7 +368,7 @@ private fun ManualDialog(edit: TvDevice?, onDismiss: () -> Unit, onFound: (TvDev
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val c = LocalContext.current
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(if (edit != null) R.string.remote_edit_address else R.string.remote_add_manual)) },
+    StyledAlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(if (edit != null) R.string.remote_edit_address else R.string.remote_add_manual)) },
         text = {
             Column {
                 Field(stringResource(R.string.remote_ip), host, { host = it }, hint = "192.168.1.30")
@@ -396,8 +403,9 @@ private fun Panel() {
     LaunchedEffect(Unit) { while (true) { if (!TvRemote.connected.value) withContext(Dispatchers.IO) { TvRemote.refreshState() }; delay(2000) } }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(LocalTopInset.current))
         Column(
-            (if (ios) Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(22.dp)) else Modifier.fillMaxWidth().clip(CardDefaults.shape)
+            (if (ios) Modifier.fillMaxWidth().liquidGlassSurface(RoundedCornerShape(24.dp)) else Modifier.fillMaxWidth().clip(CardDefaults.shape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)).padding(16.dp),
         ) {
             Text(if (now.active) now.title else stringResource(R.string.remote_idle), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 2)
@@ -457,11 +465,14 @@ private fun Panel() {
         }
         if (now.volume >= 0) Text(stringResource(R.string.remote_volume, now.volume), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(16.dp))
-        // Directional pad (a glass ring of capsules in the iOS style)
-        Column(
-            (if (ios) Modifier.liquidGlass(RoundedCornerShape(48.dp)).padding(14.dp) else Modifier),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        // Directional pad: Material buttons (Pixel) or one circular Liquid Glass ring with an OK lens (iOS)
+        if (ios) {
+            GlassDpad(up = { TvRemote.send("Input.Up", onError = err) }, down = { TvRemote.send("Input.Down", onError = err) },
+                left = { TvRemote.send("Input.Left", onError = err) }, right = { TvRemote.send("Input.Right", onError = err) },
+                ok = { TvRemote.send("Input.Select", onError = err) },
+                labels = listOf(stringResource(R.string.remote_up), stringResource(R.string.remote_down), stringResource(R.string.remote_left), stringResource(R.string.remote_right)),
+                okLabel = stringResource(R.string.ok))
+        } else {
             RemoteButton(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.remote_up), size = 64.dp) { TvRemote.send("Input.Up", onError = err) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RemoteButton(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.remote_left), size = 64.dp) { TvRemote.send("Input.Left", onError = err) }
@@ -496,9 +507,7 @@ private fun KeyboardSheet(onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
-    ModalBottomSheet(onDismissRequest = onDismiss,
-        // iOS: translucent glass sheet; Pixel: the standard tonal sheet.
-        containerColor = if (isIos()) MaterialTheme.colorScheme.surface.copy(alpha = 0.94f) else androidx.compose.material3.BottomSheetDefaults.ContainerColor) {
+    StyledBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
             Text(stringResource(R.string.remote_keyboard_title), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.remote_keyboard_hint), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)

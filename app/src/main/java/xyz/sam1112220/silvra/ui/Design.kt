@@ -1,6 +1,8 @@
 package xyz.sam1112220.silvra.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -207,28 +209,43 @@ private class PressScaleNode(private val source: InteractionSource) : androidx.c
 
 // ------------------------------------------------------------------ controls
 
-/** M3 switch (Pixel) or an iOS toggle: green track, white thumb sliding with a spring. */
+/**
+ * M3 switch (Pixel) or a glowing liquid toggle (iOS): green track with a soft green glow when on, a glass thumb with a
+ * specular rim, sliding on a spring.
+ */
 @Composable
 fun StyledSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) {
     if (!isIos()) {
         Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
         return
     }
-    val dark = isSystemInDarkTheme()
-    val travel by animateDpAsState(if (checked) 20.dp else 0.dp, spring(dampingRatio = 0.7f, stiffness = 600f), label = "thumb")
-    val on by animateFloatAsState(if (checked) 1f else 0f, tween(180), label = "track")
-    val offTrack = if (dark) Color(0xFF39393D) else Color(0xFFE9E9EA)
-    val track = androidx.compose.ui.graphics.lerp(offTrack, MaterialTheme.colorScheme.tertiary, on)
+    val dark = glassIsDark()
+    val travel by animateDpAsState(if (checked) 20.dp else 0.dp, spring(dampingRatio = 0.62f, stiffness = 520f), label = "thumb")
+    val on by animateFloatAsState(if (checked) 1f else 0f, tween(200), label = "track")
+    val green = MaterialTheme.colorScheme.tertiary
+    val offTrack = if (dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.09f)
+    val track = androidx.compose.ui.graphics.lerp(offTrack, green, on)
     Box(
-        Modifier.size(51.dp, 31.dp).clip(RoundedCornerShape(50)).background(track.copy(alpha = if (enabled) 1f else 0.45f))
+        Modifier.size(51.dp, 31.dp)
+            .drawBehind {
+                // Soft glow of the lit track.
+                if (on > 0.01f) drawRoundRect(Brush.radialGradient(listOf(green.copy(alpha = 0.45f * on), Color.Transparent),
+                    center = center, radius = size.width * 0.8f), topLeft = Offset(-size.width * 0.3f, -size.height * 0.6f),
+                    size = Size(size.width * 1.6f, size.height * 2.2f), cornerRadius = CornerRadius(size.height))
+            }
+            .glassLight(RoundedCornerShape(50), dark)
+            .clip(RoundedCornerShape(50)).background(track.copy(alpha = if (enabled) 1f else 0.45f))
             .then(if (onCheckedChange != null) Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange) else Modifier)
             .padding(2.dp),
     ) {
-        Box(Modifier.offset(x = travel).size(27.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(Color.White))
+        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(travel.roundToPx(), 0) }.size(27.dp)
+            .shadow(3.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f))
+            .glassLight(CircleShape, false)
+            .clip(CircleShape).background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF2F2F7)))))
     }
 }
 
-/** Top bar: Material (Pixel) or a centred, translucent iOS navigation bar. */
+/** Top bar: Material (Pixel) or a centred iOS bar on transparent glass (the GlassScreen bar behind it blurs). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StyledTopBar(title: @Composable () -> Unit, navigationIcon: @Composable () -> Unit = {}, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
@@ -239,14 +256,14 @@ fun StyledTopBar(title: @Composable () -> Unit, navigationIcon: @Composable () -
     val cs = MaterialTheme.colorScheme
     CenterAlignedTopAppBar(
         title = title, navigationIcon = navigationIcon, actions = actions,
-        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = cs.background.copy(alpha = 0.86f), titleContentColor = cs.onBackground,
-            navigationIconContentColor = cs.primary, actionIconContentColor = cs.primary),
+        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent,
+            titleContentColor = cs.onBackground, navigationIconContentColor = cs.primary, actionIconContentColor = cs.primary),
     )
 }
 
 /**
- * Settings group: Material section header (Pixel), or an iOS inset grouped card with a small grey caption. Put
- * [GroupDivider] between rows.
+ * Settings group: Material section header (Pixel), or an iOS inset grouped Liquid Glass card with a small caption and
+ * translucent hairline dividers. Inside the card rows are transparent so the glass shows through.
  */
 @Composable
 fun SettingsGroup(title: String?, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -259,47 +276,39 @@ fun SettingsGroup(title: String?, footer: String? = null, content: @Composable C
         }
         return
     }
+    val shape = RoundedCornerShape(22.dp)
     Column(Modifier.fillMaxWidth().padding(top = if (title == null) 20.dp else 6.dp)) {
         title?.let {
             Text(it.uppercase(), Modifier.padding(start = 32.dp, end = 32.dp, top = 18.dp, bottom = 6.dp),
                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, letterSpacing = 0.3.sp)
         }
-        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surface), content = content)
+        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().liquidGlassSurface(shape, elevation = 6.dp)) {
+            MaterialTheme(colorScheme = cs.copy(surface = Color.Transparent, surfaceContainerHighest = Color.Transparent)) { content() }
+        }
         footer?.let { Text(it, Modifier.padding(start = 32.dp, end = 32.dp, top = 6.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
     }
 }
 
-/** Hairline separator between rows of an iOS group (nothing in the Pixel style). */
+/** Translucent hairline between rows of an iOS glass group (nothing in the Pixel style). */
 @Composable
 fun GroupDivider(inset: Dp = 16.dp) {
-    if (isIos()) HorizontalDivider(Modifier.padding(start = inset), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+    if (isIos()) HorizontalDivider(Modifier.padding(start = inset), thickness = 0.5.dp,
+        color = if (glassIsDark()) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f))
 }
 
-// ------------------------------------------------------------------ Liquid Glass surfaces
+// ------------------------------------------------------------------ Liquid Glass controls
 
-/** Translucent glass fill + top-lit specular rim, for capsules and circles in the iOS style. */
+/** Liquid Glass surface (kept for existing callers): see [liquidGlassSurface]. */
 @Composable
-fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape, tint: Color = Color.Unspecified): Modifier {
-    val dark = isSystemInDarkTheme()
-    val fill = if (tint != Color.Unspecified) tint else if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.62f)
-    val rim = if (dark) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.05f)))
-    else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color.Black.copy(alpha = 0.06f)))
-    return this
-        .shadow(if (dark) 0.dp else 6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.10f))
-        .clip(shape)
-        .background(fill)
-        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.08f else 0.25f), Color.Transparent)))
-        .border(BorderStroke(1.dp, rim), shape)
-}
+fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape, tint: Color = Color.Unspecified): Modifier = liquidGlassSurface(shape, tint)
 
 /**
- * Round remote button: tonal Material icon button (Pixel) or a glass capsule that springs down when pressed (iOS).
- * [primary] makes it the accent button (play / OK).
+ * Round remote button: tonal Material icon button (Pixel), or a liquid glass lens with touch physics (iOS).
+ * [primary] makes it the accent lens (play / OK) with the AGSL lens sheen on Android 13+.
  */
 @Composable
 fun RemoteButton(icon: ImageVector?, description: String, size: Dp = 48.dp, primary: Boolean = false, text: String? = null, onClick: () -> Unit) {
-    val ios = isIos()
-    if (!ios) {
+    if (!isIos()) {
         val content: @Composable () -> Unit = {
             if (icon != null) Icon(icon, description, Modifier.size(if (size >= 64.dp) 32.dp else 24.dp))
             else Text(text ?: description, style = MaterialTheme.typography.titleMedium)
@@ -308,23 +317,13 @@ fun RemoteButton(icon: ImageVector?, description: String, size: Dp = 48.dp, prim
         else androidx.compose.material3.FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(size)) { content() }
         return
     }
-    val cs = MaterialTheme.colorScheme
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) 0.9f else 1f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "press")
-    Box(
-        Modifier.size(size).scale(s)
-            .liquidGlass(CircleShape, tint = if (primary) cs.primary.copy(alpha = 0.88f) else Color.Unspecified)
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClickLabel = description, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        val tint = if (primary) Color.White else cs.onSurface
-        if (icon != null) Icon(icon, description, Modifier.size(if (size >= 64.dp) 30.dp else 22.dp), tint = tint)
-        else Text(text ?: description, style = MaterialTheme.typography.titleMedium, color = tint)
+    LiquidKey(description, size, onClick, primary = primary, sheen = primary) {
+        if (icon != null) Icon(icon, null, Modifier.size(if (size >= 64.dp) 30.dp else 22.dp))
+        else Text(text ?: description, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }
 
-/** A labelled capsule control (e.g. 键盘输入): tonal button (Pixel) or glass capsule (iOS). */
+/** A labelled capsule control (e.g. 键盘输入): tonal button (Pixel) or a liquid glass capsule (iOS). */
 @Composable
 fun CapsuleButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     if (!isIos()) {
@@ -335,60 +334,72 @@ fun CapsuleButton(icon: ImageVector, label: String, modifier: Modifier = Modifie
         }
         return
     }
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "press")
-    Row(
-        modifier.height(46.dp).scale(s).liquidGlass(RoundedCornerShape(50))
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    val cs = MaterialTheme.colorScheme
+    LiquidKey(label, size = Dp.Unspecified, onClick = onClick, modifier = modifier.height(50.dp), shape = RoundedCornerShape(50)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Icon(icon, null, Modifier.size(18.dp), tint = cs.primary)
+            androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = cs.primary)
+        }
     }
 }
 
 /**
- * Floating Liquid Glass tab bar (iOS style): a detached translucent pill with a specular top rim and a glass lens
- * that glides to the selected tab.
+ * Floating Liquid Glass tab bar (iOS): a detached capsule that live-blurs the content scrolling under it, with a glass
+ * lens gliding to the selected tab on a low-bouncy spring. The lens stretches sideways while it travels, carries a
+ * brighter specular rim and, on Android 13+, the AGSL lens sheen; the active icon and label glow.
  */
 @Composable
 fun GlassTabBar(items: List<Pair<ImageVector, String>>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    val dark = isSystemInDarkTheme()
+    val dark = glassIsDark()
     val shape = RoundedCornerShape(50)
+    val haze = LocalAppHaze.current
+    val view = androidx.compose.ui.platform.LocalView.current
     BoxWithConstraints(
         modifier.fillMaxWidth().height(GLASS_BAR_HEIGHT)
-            .shadow(18.dp, shape, ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.22f))
-            .clip(shape)
-            .background(if (dark) Color(0xFF1C1C1E).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.80f))
-            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.07f else 0.35f), Color.Transparent)))
-            .border(BorderStroke(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.30f else 0.95f), Color.White.copy(alpha = 0.02f)))), shape)
+            .then(if (haze != null) Modifier.liquidGlassBlur(haze, shape, strong = true, elevation = 22.dp) else Modifier.liquidGlassSurface(shape, elevation = 22.dp))
             .padding(5.dp),
     ) {
         val slot = maxWidth / items.size
-        val lensX by animateDpAsState(slot * selected, spring(dampingRatio = 0.72f, stiffness = 420f), label = "lens")
-        // Sliding glass lens behind the selected tab.
-        Box(Modifier.offset(x = lensX).width(slot).fillMaxHeight().drawBehind {
-            val r = CornerRadius(size.height / 2)
-            drawRoundRect(cs.primary.copy(alpha = if (dark) 0.22f else 0.12f), cornerRadius = r)
-            drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.16f else 0.55f), Color.Transparent)), cornerRadius = r)
-            val w = 1.dp.toPx()
-            drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.35f else 0.9f), Color.White.copy(alpha = 0.05f))),
-                topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w), cornerRadius = CornerRadius(size.height / 2 - w / 2), style = Stroke(w))
-        })
+        val slotPx = with(androidx.compose.ui.platform.LocalDensity.current) { slot.toPx() }
+        val lens = remember { Animatable(selected.toFloat()) }
+        androidx.compose.runtime.LaunchedEffect(selected) {
+            lens.animateTo(selected.toFloat(), spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow))
+        }
+        // Lens: position from the spring, horizontal stretch from its speed (slots per second).
+        Box(
+            Modifier.fillMaxHeight().width(slot)
+                .graphicsLayer {
+                    translationX = lens.value * slotPx
+                    val stretch = (kotlin.math.abs(lens.velocity) * 0.06f).coerceAtMost(0.28f)
+                    scaleX = 1f + stretch
+                    scaleY = 1f - stretch * 0.25f
+                }
+                .glassLight(shape, dark, boost = { 0.6f })
+                .lensSheen(shape)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(
+                    (if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.75f)),
+                    cs.primary.copy(alpha = if (dark) 0.20f else 0.12f)))),
+        )
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
             items.forEachIndexed { i, (icon, label) ->
                 val active = i == selected
+                val lit by animateFloatAsState(if (active) 1f else 0f, tween(220), label = "lit")
+                val color = androidx.compose.ui.graphics.lerp(cs.onSurfaceVariant, cs.primary, lit)
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(shape).clickable(role = Role.Tab, onClick = { onSelect(i) }),
+                    Modifier.weight(1f).fillMaxHeight().clip(shape)
+                        .clickable(role = Role.Tab, indication = null, interactionSource = remember { MutableInteractionSource() }) {
+                            if (!active) view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                            onSelect(i)
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(icon, null, Modifier.size(24.dp), tint = if (active) cs.primary else cs.onSurfaceVariant)
-                    Text(label, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (active) cs.primary else cs.onSurfaceVariant, maxLines = 1)
+                    Icon(icon, null, Modifier.size(24.dp).drawBehind {
+                        if (lit > 0.01f) drawCircle(Brush.radialGradient(listOf(cs.primary.copy(alpha = 0.35f * lit), Color.Transparent)), radius = size.minDimension)
+                    }, tint = color)
+                    Text(label, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, color = color, maxLines = 1)
                 }
             }
         }

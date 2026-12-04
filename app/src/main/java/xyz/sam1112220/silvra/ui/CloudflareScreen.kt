@@ -118,10 +118,12 @@ fun CloudflareScreen(back: () -> Unit) {
     val valid = IpLiteral.isValid(settings.ip)
     val shown = if (scan.running || scan.top.isNotEmpty()) scan.top else settings.results
 
-    Column(Modifier.fillMaxSize()) {
+    GlassScreen(ambient = true, topBar = {
         StyledTopBar(title = { Text(stringResource(R.string.cf_title)) },
             navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) } })
+    }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(LocalTopInset.current))
             // ---------------------------------------------------------- current IP
             ElevatedCard(Modifier.fillMaxWidth().padding(16.dp), colors = CardDefaults.elevatedCardColors(containerColor = cs.surfaceContainerHigh, contentColor = cs.onSurface)) {
                 ListItem(
@@ -180,12 +182,12 @@ fun CloudflareScreen(back: () -> Unit) {
             }
             Text(stringResource(R.string.cf_ports), Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), style = MaterialTheme.typography.bodyMedium)
             FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = settings.ports.isEmpty(), enabled = !scan.running, onClick = { CloudflareIp.update { it.copy(ports = emptyList()) } },
-                    label = { Text(stringResource(R.string.cf_ports_auto, CloudflareIp.autoPorts().joinToString(", ") { it.first.toString() })) })
+                StyledFilterChip(selected = settings.ports.isEmpty(), enabled = !scan.running, onClick = { CloudflareIp.update { it.copy(ports = emptyList()) } },
+                    label = stringResource(R.string.cf_ports_auto, CloudflareIp.autoPorts().joinToString(", ") { it.first.toString() }))
                 CloudflareRanges.HTTPS_PORTS.forEach { p ->
-                    FilterChip(selected = p in settings.ports, enabled = !scan.running, onClick = {
+                    StyledFilterChip(selected = p in settings.ports, enabled = !scan.running, onClick = {
                         CloudflareIp.update { s -> s.copy(ports = if (p in s.ports) s.ports - p else (s.ports + p).takeLast(3)) }
-                    }, label = { Text(p.toString()) })
+                    }, label = p.toString())
                 }
             }
             Text(stringResource(R.string.cf_ports_note), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)

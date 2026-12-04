@@ -1,5 +1,8 @@
 package xyz.sam1112220.silvra
 
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
+import xyz.sam1112220.silvra.ui.LocalAppHaze
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -116,10 +119,13 @@ private fun Root() {
         val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val floating = ios && onTab
         // Content runs under the floating glass bar; screens keep this much free space at the end of their lists.
-        val inset = if (floating) GLASS_BAR_HEIGHT + 24.dp + navBottom else 0.dp
+        val inset = if (floating) GLASS_BAR_HEIGHT + 24.dp + navBottom else if (ios) navBottom else 0.dp
+        // iOS: content is edge to edge (glass top bars handle the status bar) and is the live-blur source of the
+        // floating tab bar. Pixel: padded by the Scaffold exactly as before.
+        val appHaze = remember { HazeState() }
         Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalBottomInset provides inset) {
-        NavHost(nav, startDestination = "home", modifier = if (floating) Modifier.padding(top = pad.calculateTopPadding()) else Modifier.padding(pad)) {
+        CompositionLocalProvider(LocalBottomInset provides inset, LocalAppHaze provides appHaze) {
+        NavHost(nav, startDestination = "home", modifier = if (ios) Modifier.haze(appHaze) else Modifier.padding(pad)) {
             composable("home") { HomeScreen(open = { nav.navigate("detail/" + Uri.encode(it)) }) }
             composable("library") { BrowseScreen() }
             composable("search") { SearchScreen(open = { nav.navigate("detail/" + Uri.encode(it)) }) }
@@ -131,12 +137,12 @@ private fun Root() {
             }
         }
         }
-        if (floating) GlassTabBar(
+        if (floating) CompositionLocalProvider(LocalAppHaze provides appHaze) { GlassTabBar(
             items = tabs.map { it.icon to stringResource(it.label) },
             selected = tabs.indexOfFirst { it.route == route }.coerceAtLeast(0),
             onSelect = { goTo(tabs[it].route) },
             modifier = Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = 12.dp + navBottom),
-        )
+        ) }
         }
     }
 }

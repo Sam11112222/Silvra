@@ -122,7 +122,7 @@ fun BrowseScreen() {
     }
     BackHandler(enabled = source != null) { if (path.size > 1) path = path.dropLast(1) else { source = null; path = emptyList() } }
 
-    Column(Modifier.fillMaxSize()) {
+    GlassScreen(topBar = {
         StyledTopBar(
             title = { Text(if (source == null) stringResource(R.string.tab_library) else dir!!.trimEnd('/').substringAfterLast('/').ifEmpty { source!!.name }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { if (source != null) IconButton(onClick = { if (path.size > 1) path = path.dropLast(1) else { source = null; path = emptyList() } }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) } },
@@ -141,9 +141,10 @@ fun BrowseScreen() {
             },
         )
         if (loading || busy != null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-        busy?.let { Text(it, Modifier.padding(horizontal = 16.dp)) }
+        busy?.let { Text(it, Modifier.padding(horizontal = 16.dp).padding(bottom = if (isIos()) 6.dp else 0.dp)) }
+    }) {
         if (source == null) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalBottomInset.current)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = LocalTopInset.current, bottom = LocalBottomInset.current)) {
                 items(Repo.sources(), key = { it.id }) { s ->
                     ListItem(headlineContent = { Text(s.name) },
                         supportingContent = { Text((if (s.type == SourceConfig.Type.SMB) "SMB · " + s.rootUrl() else "AList · " + s.alistBase() + "/" + s.folder)) },
@@ -153,8 +154,9 @@ fun BrowseScreen() {
                 if (Repo.sources().isEmpty()) item { Text(stringResource(R.string.empty_no_sources), Modifier.padding(16.dp)) }
             }
         } else {
-            error?.let { Text(it, Modifier.padding(16.dp)) }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalBottomInset.current)) {
+            error?.let { Text(it, Modifier.padding(top = LocalTopInset.current).padding(16.dp)) }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                top = if (error == null) LocalTopInset.current else 0.dp, bottom = LocalBottomInset.current)) {
                 items(entries, key = { it.url }) { e ->
                     Box {
                         ListItem(
@@ -193,7 +195,7 @@ fun BrowseScreen() {
         }
     }
     deleting?.let { e ->
-        AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(R.string.delete)) },
+        StyledAlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(R.string.delete)) },
             text = { Text(stringResource(R.string.delete_confirm, e.name)) },
             confirmButton = { TextButton(onClick = { deleting = null; op(c.getString(R.string.delete)) { SourceWriter.forUrl(e.url).delete(e.url) } }) { Text(stringResource(R.string.delete)) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } })
@@ -203,7 +205,7 @@ fun BrowseScreen() {
 @Composable
 fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     var v by remember { mutableStateOf(initial) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { Field(stringResource(R.string.field_name), v, { v = it }) },
+    StyledAlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { Field(stringResource(R.string.field_name), v, { v = it }) },
         confirmButton = { TextButton(enabled = v.isNotBlank(), onClick = { onOk(v.trim()) }) { Text(stringResource(R.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
 }

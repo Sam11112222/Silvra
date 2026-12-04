@@ -77,13 +77,13 @@ fun UpdateDialog() {
     val appName = stringResource(R.string.app_name)
     when (val st = s) {
         Updater.State.Idle, Updater.State.Checking -> {}
-        is Updater.State.UpToDate -> AlertDialog(
+        is Updater.State.UpToDate -> StyledAlertDialog(
             onDismissRequest = { Updater.dismiss() },
             title = { Text(stringResource(R.string.update_up_to_date_title)) },
             text = { Text(stringResource(R.string.update_up_to_date, st.current)) },
             confirmButton = { TextButton(onClick = { Updater.dismiss() }) { Text(stringResource(R.string.update_ok)) } },
         )
-        is Updater.State.Available -> AlertDialog(
+        is Updater.State.Available -> StyledAlertDialog(
             onDismissRequest = { Updater.dismiss() },
             icon = { Icon(Icons.Outlined.SystemUpdate, null) },
             title = { Text(stringResource(R.string.update_found_title, st.release.version)) },
@@ -100,7 +100,7 @@ fun UpdateDialog() {
             confirmButton = { Button(onClick = { Updater.download(c, st.release) }) { Text(stringResource(R.string.update_now)) } },
             dismissButton = { TextButton(onClick = { Updater.dismiss() }) { Text(stringResource(R.string.update_later)) } },
         )
-        is Updater.State.Downloading -> AlertDialog(
+        is Updater.State.Downloading -> StyledAlertDialog(
             onDismissRequest = {},
             properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
             title = { Text(stringResource(R.string.update_found_title, st.release.version)) },
@@ -119,7 +119,7 @@ fun UpdateDialog() {
         is Updater.State.Ready -> {
             // Straight to the system installer when the download finishes (once; the dialog stays for a retry).
             LaunchedEffect(st.file, st.launched) { if (!st.launched) activity?.let(Updater::install) }
-            AlertDialog(
+            StyledAlertDialog(
                 onDismissRequest = { Updater.dismiss() },
                 title = { Text(stringResource(R.string.update_ready_title)) },
                 text = { Text(stringResource(R.string.update_ready_text, st.release.version)) },
@@ -127,14 +127,14 @@ fun UpdateDialog() {
                 dismissButton = { TextButton(onClick = { Updater.dismiss() }) { Text(stringResource(R.string.update_later)) } },
             )
         }
-        is Updater.State.NeedsPermission -> AlertDialog(
+        is Updater.State.NeedsPermission -> StyledAlertDialog(
             onDismissRequest = { Updater.dismiss() },
             title = { Text(stringResource(R.string.update_permission_title)) },
             text = { Text(if (st.settingsMissing) stringResource(R.string.update_permission_missing, appName) else stringResource(R.string.update_permission_text, appName)) },
             confirmButton = { Button(onClick = { activity?.let(Updater::install) }) { Text(stringResource(R.string.update_permission_open)) } },
             dismissButton = { TextButton(onClick = { Updater.dismiss() }) { Text(stringResource(R.string.update_cancel)) } },
         )
-        is Updater.State.Failed -> AlertDialog(
+        is Updater.State.Failed -> StyledAlertDialog(
             onDismissRequest = { Updater.dismiss() },
             title = { Text(stringResource(R.string.update_failed_title)) },
             text = { Text(updateMessage(c, st.error)) },

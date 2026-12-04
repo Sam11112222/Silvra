@@ -16,8 +16,8 @@ val hasReleaseKey = !releaseSigning.getProperty("storeFile").isNullOrBlank()
 
 // App version: bump both for every GitHub Release (the updater compares the tag with versionName; Android needs a
 // higher versionCode to install over the old app).
-val appVersionName = "1.0.1"
-val appVersionCode = 2
+val appVersionName = "1.0.2"
+val appVersionCode = 3
 
 // APK file name: Silvra-Mobile-v<version>-release.apk (upload it as the GitHub Release asset).
 base { archivesName.set("Silvra-Mobile-v$appVersionName") }
@@ -100,6 +100,9 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material:material-icons-extended")
+    // Live backdrop blur for the iOS 27 (Liquid Glass) style: RenderEffect blur on Android 12+, tinted fallback below.
+    // 1.1.1 is the Haze release built against Compose 1.7 / Kotlin 2.0.21 (this project's toolchain).
+    implementation("dev.chrisbanes.haze:haze:1.1.1")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")

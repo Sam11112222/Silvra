@@ -82,9 +82,9 @@ import java.util.Locale
 fun SettingsScreen(openCloudflare: () -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     var editor by remember { mutableStateOf<Pair<SourceConfig?, SourceConfig.Type>?>(null) }
-    Column(Modifier.fillMaxSize()) {
-        StyledTopBar(title = { Text(stringResource(R.string.tab_settings)) })
+    GlassScreen(ambient = true, topBar = { StyledTopBar(title = { Text(stringResource(R.string.tab_settings)) }) }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(LocalTopInset.current))
             DesignStylePicker()
             SettingsGroup(stringResource(R.string.settings_sources)) {
                 key(version) {
@@ -104,6 +104,7 @@ fun SettingsScreen(openCloudflare: () -> Unit) {
             }
             SettingsGroup(null) { ApiEditor(onSaved = { Repo.refresh() }) }
             SettingsGroup(stringResource(R.string.settings_playback)) { PlaybackPrefs() }
+            SettingsGroup(stringResource(R.string.accel_title), footer = stringResource(R.string.accel_note)) { AccelSettings() }
             SettingsGroup(null) {
                 SyncRow()
                 GroupDivider()
@@ -268,10 +269,10 @@ private fun PlaybackPrefs() {
     Text(stringResource(R.string.subtitle_languages), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium)
     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("zh-Hans" to R.string.lang_hans, "zh-Hant" to R.string.lang_hant, "zh-bi" to R.string.lang_bilingual, "en" to R.string.lang_en).forEach { (code, label) ->
-            FilterChip(selected = code in langs, onClick = {
+            StyledFilterChip(selected = code in langs, onClick = {
                 langs = if (code in langs) langs - code else langs + code
                 Prefs.subtitleLanguages = langs
-            }, label = { Text(stringResource(label)) })
+            }, label = stringResource(label))
         }
     }
     Text(stringResource(R.string.dialogue_boost), Modifier.padding(start = 16.dp, top = 12.dp), style = MaterialTheme.typography.bodyMedium)
